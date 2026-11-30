@@ -9,11 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added Kitty-style cursor settings to `tritonterm.conf`, including shape, blink interval, cursor colors, and beam and underline thickness.
+- Added Kitty-style cursor settings to `tritonterm.conf`, including shape, blink interval, cursor colors, and beam and underline thickness. Thickness scales with terminal zoom. The default beam thickness is 3.5 px at the 32 px reference font size.
+- Added experimental chroot-ng support for Arch Linux ARM. Set `arch_runtime chroot-ng` in `tritonterm.conf` to try it. PRoot remains the default.
+- Added opt-in profiling for PRoot and chroot-ng, including a helper for collecting runtime profiles on Android.
+- Added separate signed stable and development APK builds. Local development builds reuse a signing key so they can update in place.
 
 ### Changed
 
-- Cursor beam and underline thickness now scale with terminal zoom. The default beam thickness is 3.5 px at the 32 px reference font size.
+- Fish now renders the Starship prompt in the background so the shell can accept input while it loads.
+- Improved terminal scrolling, fling behavior, input responsiveness, and redraw performance.
+- Reduced guest filesystem overhead in PRoot and chroot-ng and improved executable loading in chroot-ng.
+- Expanded passwordless `sudo` for the `triton` account to cover general administration inside Arch. Existing installs receive the update if they still use the original TritonTerm policy.
+- Tightened spacing in the terminal toolbar.
+
+### Fixed
+
+- Running Arch shells now pick up DNS changes when switching networks or connecting to or disconnecting from a VPN, with either runtime.
+- Fixed **Copy all** using stale terminal text. The action is now available directly in the selection toolbar and copies the current screen and retained scrollback from the active session.
+- Fixed the config editor scrolling the caret out of view when the Android keyboard opens.
+- Fixed an unreliable pacman lock warning that could report a lock when package management was available.
+- Fixed the Arch login shell's default file permissions and enabled global npm installs under `~/.local` when no npm prefix or user config is set.
 
 ## [1.0.0] - 2026-11-15
 
