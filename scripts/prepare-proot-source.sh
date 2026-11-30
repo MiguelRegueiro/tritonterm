@@ -132,6 +132,8 @@ apply_patch_or_check_marker "$PROJECT_ROOT/scripts/patches/proot-runtime-timing.
     'PROOT_PERF_TIMING' 'src/proot/src/tracee/perf.c'
 apply_patch_or_check_marker "$PROJECT_ROOT/scripts/patches/pr-cli-chroot-ng-engine.patch" \
     'selected_arch_engine' 'src/pr-cli/src/login.rs'
+apply_patch_or_check_marker "$PROJECT_ROOT/scripts/patches/pr-cli-android-managed-dns.patch" \
+    'TRITONTERM_ANDROID_MANAGED_DNS' 'src/pr-cli/src/login.rs'
 apply_patch_or_check_marker "$PROJECT_ROOT/scripts/patches/pr-cli-build-hygiene.patch" \
     'entries.is_multiple_of(64)' 'src/pr-cli/src/install.rs'
 printf 'TRITONTERM_PINNED_PROOT_PATCHES_READY %s\n' "$EXPECTED_PR_COMMIT"

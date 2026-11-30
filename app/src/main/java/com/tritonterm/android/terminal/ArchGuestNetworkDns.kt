@@ -4,36 +4,68 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.RouteInfo
+import android.os.Build
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.nio.file.Path
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 
 /** DNS configuration Android assigned to the app's current default network, including VPNs. */
 internal object ArchGuestNetworkDns {
-    fun environment(context: Context): Array<String> {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val properties = connectivity?.let { manager ->
-            manager.activeNetwork?.let(manager::getLinkProperties)
+    private var lastRefresh: Pair<Path, String>? = null
+
+    /** Collect on an I/O dispatcher. Network callbacks only enqueue a refresh. */
+    suspend fun watch(context: Context) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
+        callbackFlow {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                    trySend(Unit)
+                }
+            }
+            connectivity.registerDefaultNetworkCallback(callback)
+            awaitClose { connectivity.unregisterNetworkCallback(callback) }
+        }.conflate().collect { refresh(context) }
+    }
+
+    /** Serialize startup and callbacks, and sample Android inside the lock to avoid stale events. */
+    @Synchronized
+    fun refresh(context: Context, force: Boolean = false) {
+        try {
+            val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
+            val network = connectivity.activeNetwork ?: return
+            val properties = connectivity.getLinkProperties(network) ?: return
+            if (network != connectivity.activeNetwork) return
+            val servers = usableServers(properties)
+            if (servers.isEmpty()) return
+            val domains = properties.domains?.let(::validatedSearchDomains).orEmpty()
+            val contents = ArchGuestResolverFile.contents(servers, domains)
+            val root = ArchLinuxArmBootstrap.rootfs(context).toPath()
+            val refresh = root to contents
+            if (!force && refresh == lastRefresh) return
+            ArchGuestResolverFile.update(root, contents)
+            lastRefresh = refresh
+        } catch (failure: Exception) {
+            TerminalDiagnostics.record(context, "arch_dns", "refresh_failed", mapOf("error" to failure.javaClass.simpleName))
         }
-        val dnsServers = properties?.let { usableServers(it) }.orEmpty()
-        val searchDomains = properties?.domains?.let(::validatedSearchDomains).orEmpty()
-        return arrayOf(
-            "APP_DNS_SERVERS=${dnsServers.joinToString(",")}",
-            "APP_DNS_SEARCH_DOMAINS=${searchDomains.joinToString(",")}",
-        )
     }
 
     internal fun usableServers(properties: LinkProperties): List<String> {
-        val hasIpv6DefaultRoute = properties.routes.any {
-            it.destination.prefixLength == 0 && it.destination.address is Inet6Address
+        val routes = properties.routes
+        return usableServers(properties.dnsServers) { server ->
+            val route = routes.asSequence().filter { it.matches(server) }.maxByOrNull { it.destination.prefixLength }
+            route != null && (Build.VERSION.SDK_INT < 33 || route.type == RouteInfo.RTN_UNICAST)
         }
-        return usableServers(properties.dnsServers, hasIpv6DefaultRoute)
     }
 
     internal fun usableServers(
         servers: List<InetAddress>,
-        hasIpv6DefaultRoute: Boolean,
+        hasIpv6Route: (Inet6Address) -> Boolean,
     ): List<String> = servers.asSequence()
-        .filterNot { it is Inet6Address && (!hasIpv6DefaultRoute || it.isLinkLocalAddress) }
+        .filterNot { it is Inet6Address && (it.isLinkLocalAddress || !hasIpv6Route(it)) }
         .mapNotNull { it.hostAddress?.substringBefore('%') }
         .distinct()
         .take(2)

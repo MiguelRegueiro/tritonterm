@@ -278,8 +278,10 @@ internal interface TerminalBackend {
 }
 
 internal object TerminalBackendFactory {
+    fun supportsArch(): Boolean = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
+
     fun create(): TerminalBackend =
-        if (Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }) ArchLinuxArmBackend() else AndroidShellBackend()
+        if (supportsArch()) ArchLinuxArmBackend() else AndroidShellBackend()
 }
 
 /** Values refreshed for each guest process so Android timezone changes take effect on restart. */
@@ -394,6 +396,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
         context.assets.open("diagnose-arch-rust.sh").use { source ->
             rustDiagnostic.outputStream().use { destination -> source.copyTo(destination) }
         }
+        ArchGuestNetworkDns.refresh(context, force = true)
     }
 
     override fun start(context: Context, client: TerminalSessionClient): TerminalSession {
@@ -411,6 +414,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
             "APP_HOME=${File(context.filesDir, "home").absolutePath}",
             "APP_PACKAGE=${context.packageName}",
             "TRITONTERM_ARCH_ENGINE=$runtime",
+            "TRITONTERM_ANDROID_MANAGED_DNS=1",
             "CNG_PROFILE_SUPPORT=1",
             "CNG_IMAGE_CACHE=1",
             "HOME=${File(context.filesDir, "home").absolutePath}",
@@ -429,7 +433,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
             "TERM=xterm-256color",
             "LANG=${ArchGuestEnvironment.LANG}",
             "TZ=${ArchGuestEnvironment.timezoneId()}"
-        ) + ArchGuestNetworkDns.environment(context) +
+        ) +
             if (performanceStatsEnabled()) arrayOf(
                 "PROOT_PERF_STATS_DIR=${cache.absolutePath}",
                 "PROOT_PERF_TIMING=1"

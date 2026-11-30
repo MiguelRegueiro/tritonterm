@@ -1,0 +1,14 @@
+diff --git a/src/pr-cli/src/login.rs b/src/pr-cli/src/login.rs
+--- a/src/pr-cli/src/login.rs
++++ b/src/pr-cli/src/login.rs
+@@ -359,6 +359,9 @@ pub fn command_login(
+         return Err("no /etc/passwd".to_string());
+     }
+ 
+-    refresh_resolv_conf(Path::new(&rootfs));
++    // The Android terminal service shares a single resolver writer with shell startup.
++    if std::env::var("TRITONTERM_ANDROID_MANAGED_DNS").as_deref() != Ok("1") {
++        refresh_resolv_conf(Path::new(&rootfs));
++    }
+ 
+     let entry = find_user_in_passwd(&passwd_path, user)?;

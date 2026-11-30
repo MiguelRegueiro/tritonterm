@@ -12,9 +12,16 @@ import android.os.Build
 import android.os.IBinder
 import com.tritonterm.android.MainActivity
 import com.tritonterm.android.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Keeps a user-started terminal or first-run provisioning process important while backgrounded. */
 internal class TerminalForegroundService : Service() {
+    private var dnsWatcher: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -41,6 +48,20 @@ internal class TerminalForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        if (setup) {
+            dnsWatcher?.cancel()
+            dnsWatcher = null
+        } else if (intent?.action == ACTION_SESSION && TerminalBackendFactory.supportsArch() && dnsWatcher?.isActive != true) {
+            dnsWatcher = CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    ArchGuestNetworkDns.watch(applicationContext)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    TerminalDiagnostics.record(applicationContext, "arch_dns", "watch_failed", mapOf("error" to failure.javaClass.simpleName))
+                }
+            }
+        }
         TerminalDiagnostics.record(applicationContext, "foreground_service", "started", mapOf("work" to if (setup) "setup" else "terminal"))
         return START_NOT_STICKY
     }
@@ -53,6 +74,7 @@ internal class TerminalForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        dnsWatcher?.cancel()
         TerminalDiagnostics.record(applicationContext, "foreground_service", "destroyed")
         super.onDestroy()
     }
