@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0]
+
 ### Added
 
 - Added Kitty graphics, including ordinary images, Unicode placeholders, relative placements, and animation. Placeholders follow the terminal cells through redraws, scrollback, and font zoom.
 - Added Fastfetch to the Arch image with the TritonTerm trident logo, phone and Arch details, and color-coded RAM and storage usage.
+- Added `elio`’s Fish integration to the Arch image, so the shell can follow directory changes made in `elio`.
 - Added Kitty-style cursor settings to `tritonterm.conf`, including shape, blink interval, cursor colors, and beam and underline thickness. Thickness scales with terminal zoom. The default beam thickness is 3.5 px at the 32 px reference font size.
 - Added experimental chroot-ng support for Arch Linux ARM. Set `arch_runtime chroot-ng` in `tritonterm.conf` to try it. PRoot remains the default.
 - Added opt-in profiling for PRoot and chroot-ng, including a helper for collecting runtime profiles on Android.
@@ -27,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed app updates sending users with an existing Arch installation back through setup when the bundled image version changes.
 - Fixed Ctrl shortcuts on the built-in, Android, and physical keyboards. In Fish, Ctrl+Left/Right moves by word, and Ctrl+Backspace and Ctrl+Delete delete by word. Ctrl modifiers now reach terminal programs on navigation keys and Tab, and Ctrl+letter shortcuts work on physical keyboards.
 - Fixed Shift+Enter and Alt+Enter to insert a newline in the Fish prompt without running the command.
 - Fixed Escape sending Ctrl+C in `elio` when an existing Fish function prevented its app-specific key bindings from activating.

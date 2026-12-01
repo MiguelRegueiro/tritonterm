@@ -129,8 +129,9 @@ jobs:
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
-          apk="dist/tritonterm-${version}.apk"
-          gh release create "$RELEASE_TAG" "$apk#tritonterm.apk" \
+          apk="dist/tritonterm.apk"
+          install -m 0644 "dist/tritonterm-${version}.apk" "$apk"
+          gh release create "$RELEASE_TAG" "$apk" \
             --repo "$GITHUB_REPOSITORY" \
             --title "TritonTerm v$version" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
