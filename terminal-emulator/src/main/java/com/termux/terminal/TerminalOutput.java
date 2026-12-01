@@ -1,5 +1,6 @@
 package com.termux.terminal;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /** A client which receives callbacks from events triggered by feeding input to a {@link TerminalEmulator}. */
@@ -28,5 +29,12 @@ public abstract class TerminalOutput {
     public abstract void onBell();
 
     public abstract void onColorsChanged();
+
+    /** Session-specific access to the filesystem seen by the client. */
+    public interface GraphicsTransfer {
+        byte[] read(char medium, String path, long offset, long size, int limit) throws IOException;
+    }
+
+    GraphicsTransfer graphicsTransfer() { return null; }
 
 }

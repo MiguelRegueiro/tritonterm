@@ -485,6 +485,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 client,
                 false
             ).also {
+                it.setGraphicsTransfer(GuestGraphicsTransfer(guestRoot, cache, android.os.Environment.getExternalStorageDirectory()))
                 TerminalDiagnostics.confirmCrashRecorder(context, crashLogOffset)
                 TerminalDiagnostics.record(
                     context,

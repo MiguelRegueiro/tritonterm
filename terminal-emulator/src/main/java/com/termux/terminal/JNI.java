@@ -7,6 +7,7 @@ final class JNI {
 
     static {
         System.loadLibrary("termux");
+        System.loadLibrary("tritonterm-pty");
     }
 
     /**
@@ -27,6 +28,8 @@ final class JNI {
 
     /** Set the window size for a given pty, which allows connected programs to learn how large their screen is. */
     public static native void setPtyWindowSize(int fd, int rows, int cols);
+
+    public static native int setPtyWindowSizeWithPixels(int fd, int rows, int cols, int width, int height);
 
     /**
      * Causes the calling thread to wait for the process associated with the receiver to finish executing.

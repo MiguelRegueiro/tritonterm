@@ -1,10 +1,14 @@
 package com.termux.view;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 
+import com.termux.terminal.KittyGraphics;
+import com.termux.terminal.KittyImage;
 import com.termux.terminal.TerminalBuffer;
 import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalRow;
@@ -12,6 +16,9 @@ import com.termux.terminal.TextStyle;
 import com.termux.terminal.WcWidth;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.WeakHashMap;
 
 /**
  * Renderer of a {@link TerminalEmulator} into a {@link Canvas}.
@@ -30,6 +37,11 @@ public final class TerminalRenderer {
     final Typeface mTypeface;
     final Typeface mBoxDrawingTypeface;
     final Typeface mNerdTypeface;
+    private final Paint mImagePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Matrix mImageMatrix = new Matrix();
+    private final WeakHashMap<KittyImage, Bitmap> mImageBitmaps = new WeakHashMap<>();
+    private int[] mImagePalette;
+
     private final Paint mTextPaint = new Paint();
     /** Measurement paint is isolated from drawTextRun's bold/italic/typeface state. */
     private final Paint mMeasurePaint = new Paint();
@@ -107,6 +119,12 @@ public final class TerminalRenderer {
         final TerminalBuffer screen = mEmulator.getScreen();
         final int[] palette = mEmulator.mColors.mCurrentColors;
         final int cursorShape = mEmulator.getCursorStyle();
+        final KittyGraphics graphics = mEmulator.graphics();
+        graphics.prepareViewport(screen, firstRow, endRow, columns, mFontWidth, mFontLineSpacing);
+        if (!mImageBitmaps.isEmpty() && !Arrays.equals(mImagePalette, palette)) {
+            mImageBitmaps.keySet().removeIf(KittyImage::indexed);
+            mImagePalette = palette.clone();
+        }
 
         if (reverseVideo)
             canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND], PorterDuff.Mode.SRC);
@@ -129,6 +147,7 @@ public final class TerminalRenderer {
             TerminalRow lineObject = screen.allocateFullLineIfNecessary(screen.externalToInternalRow(row));
             final char[] line = lineObject.mText;
             final int charsUsedInLine = lineObject.getSpaceUsed();
+            final List<KittyGraphics.Tile> tiles = graphics.tilesForRow(lineObject, row, columns, mFontWidth, mFontLineSpacing);
 
             long lastRunStyle = 0;
             boolean lastRunInsideCursor = false;
@@ -150,11 +169,15 @@ public final class TerminalRenderer {
                 final Typeface codePointTypeface = typefaceForCodePoint(codePoint);
                 final boolean insideCursor = (cursorX == column || (codePointWcWidth == 2 && cursorX == column + 1));
                 final boolean insideSelection = column >= selx1 && column <= selx2;
-                final long style = lineObject.getStyle(column);
+                final boolean placeholder = KittyGraphics.isPlaceholder(codePoint);
+                final long style = placeholder ? TextStyle.hidePlaceholder(lineObject.getStyle(column))
+                    : lineObject.getStyle(column);
 
                 final int effect = TextStyle.decodeEffect(style);
                 final float measuredCodePointWidth;
-                if (codePoint < asciiMeasures.length && (effect & METRIC_AFFECTING_EFFECTS) == 0) {
+                if (placeholder) {
+                    measuredCodePointWidth = mFontWidth;
+                } else if (codePoint < asciiMeasures.length && (effect & METRIC_AFFECTING_EFFECTS) == 0) {
                     measuredCodePointWidth = asciiMeasures[codePoint];
                 } else {
                     // Measurement stays separate from drawing Paint state. Avoid resetting
@@ -227,12 +250,60 @@ public final class TerminalRenderer {
             // Draw every cell background before any glyph. Nerd Font symbols may
             // intentionally overhang their advance into the following spacer cell;
             // painting that cell's selection background afterward clipped the icon.
+            drawImages(canvas, tiles, palette, row, heightOffset, Integer.MIN_VALUE, -1073741824);
             for (int runIndex = 0; runIndex < runCount; runIndex++) {
                 drawTextRun(canvas, line, palette, heightOffset, mTextRuns.get(runIndex), false);
+            }
+            drawImages(canvas, tiles, palette, row, heightOffset, -1073741824, 0);
+            if (cursorX >= 0) {
+                for (int runIndex = 0; runIndex < runCount; runIndex++) {
+                    TextRun run = mTextRuns.get(runIndex);
+                    if (run.cursorColor != 0) {
+                        drawCursor(canvas, heightOffset, run);
+                        break;
+                    }
+                }
             }
             for (int runIndex = 0; runIndex < runCount; runIndex++) {
                 drawTextRun(canvas, line, palette, heightOffset, mTextRuns.get(runIndex), true);
             }
+            drawImages(canvas, tiles, palette, row, heightOffset, 0, (long) Integer.MAX_VALUE + 1);
+        }
+    }
+
+    private void drawCursor(Canvas canvas, float bottom, TextRun run) {
+        float left = run.startColumn * mFontWidth;
+        float width = run.widthColumns * mFontWidth;
+        float height = mFontLineSpacing;
+        if (run.cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE) {
+            height = Math.min(height, mCursorUnderlineThickness);
+        } else if (run.cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_BAR) {
+            width = Math.min(width, mCursorBeamThickness);
+        }
+        mTextPaint.setColor(run.cursorColor);
+        canvas.drawRect(left, bottom - height, left + width, bottom, mTextPaint);
+    }
+
+    private void drawImages(Canvas canvas, List<KittyGraphics.Tile> tiles, int[] palette, int row, float bottom,
+                            int minZ, long maxZ) {
+        for (KittyGraphics.Tile tile : tiles) {
+            if (tile.z() < minZ || tile.z() >= maxZ) continue;
+            if (mImagePalette == null) mImagePalette = palette.clone();
+            Bitmap bitmap = mImageBitmaps.get(tile.image());
+            if (bitmap == null) {
+                bitmap = tile.image().createBitmap(palette);
+                mImageBitmaps.put(tile.image(), bitmap);
+            }
+            float x = tile.x() * mFontWidth;
+            float y = bottom + (tile.y() - row - 1) * mFontLineSpacing;
+            float width = tile.width() * mFontWidth, height = tile.height() * mFontLineSpacing;
+            float scaleX = width / tile.sw(), scaleY = height / tile.sh();
+            mImageMatrix.setScale(scaleX, scaleY);
+            mImageMatrix.postTranslate(x - tile.sx() * scaleX, y - tile.sy() * scaleY);
+            int save = canvas.save();
+            canvas.clipRect(x, y, x + width, y + height);
+            canvas.drawBitmap(bitmap, mImageMatrix, mImagePaint);
+            canvas.restoreToCount(save);
         }
     }
 
@@ -307,17 +378,6 @@ public final class TerminalRenderer {
             // Only draw non-default background.
             mTextPaint.setColor(backColor);
             canvas.drawRect(left, y - mFontLineSpacingAndAscent + mFontAscent, right, y, mTextPaint);
-        }
-
-        if (!drawForeground && cursor != 0) {
-            mTextPaint.setColor(cursor);
-            float cursorHeight = mFontLineSpacingAndAscent - mFontAscent;
-            if (cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE) {
-                cursorHeight = Math.min(cursorHeight, mCursorUnderlineThickness);
-            } else if (cursorStyle == TerminalEmulator.TERMINAL_CURSOR_STYLE_BAR) {
-                right = Math.min(right, left + mCursorBeamThickness);
-            }
-            canvas.drawRect(left, y - cursorHeight, right, y, mTextPaint);
         }
 
         if (drawForeground && (effect & TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE) == 0) {

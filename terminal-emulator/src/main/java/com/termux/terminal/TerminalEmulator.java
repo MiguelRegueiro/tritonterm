@@ -183,6 +183,10 @@ public final class TerminalEmulator {
     private int mArgIndex;
     /** Holds the arguments of the current escape sequence. */
     private final int[] mArgs = new int[MAX_ESCAPE_PARAMETERS];
+    private final boolean[] mSubArgument = new boolean[MAX_ESCAPE_PARAMETERS];
+    private final StringBuilder mGraphicsCommand = new StringBuilder();
+    private boolean mDiscardApc;
+    private static final int MAX_GRAPHICS_APC = 8192;
 
     /** Holds OSC and device control arguments, which can be strings. */
     private final StringBuilder mOSCOrDeviceControlArgs = new StringBuilder();
@@ -248,7 +252,11 @@ public final class TerminalEmulator {
      *
      * @see TextStyle
      */
-    int mForeColor, mBackColor;
+    int mForeColor, mBackColor, mUnderlineColor;
+    private float mCellWidth = 12;
+    private int mCellHeight = 12;
+    private final KittyGraphics mMainGraphics = new KittyGraphics();
+    private final KittyGraphics mAltGraphics = new KittyGraphics();
 
     /** Current {@link TextStyle} effect. */
     private int mEffect;
@@ -387,6 +395,31 @@ public final class TerminalEmulator {
         }
     }
 
+    public KittyGraphics graphics() {
+        return mScreen == mAltBuffer ? mAltGraphics : mMainGraphics;
+    }
+
+    public void setCellSize(float width, int height) {
+        if (width > 0 && height > 0) {
+            mCellWidth = width;
+            mCellHeight = height;
+        }
+    }
+
+    public float getCellWidth() { return mCellWidth; }
+    public int getCellHeight() { return mCellHeight; }
+
+    void advanceAfterGraphic(int columns, int rows) {
+        int targetRow = mCursorRow + Math.min(rows - 1, mRows);
+        if (mCursorRow >= mTopMargin && mCursorRow < mBottomMargin) {
+            while (targetRow >= mBottomMargin) {
+                scrollDownOneLine();
+                targetRow--;
+            }
+        }
+        setCursorRowCol(Math.min(targetRow, mRows - 1), Math.min(mCursorCol + columns, mRightMargin - 1));
+    }
+
     public void resize(int columns, int rows) {
         if (mRows == rows && mColumns == columns) {
             return;
@@ -417,7 +450,8 @@ public final class TerminalEmulator {
     private void resizeScreen() {
         final int[] cursor = {mCursorCol, mCursorRow};
         int newTotalRows = (mScreen == mAltBuffer) ? mRows : mMainBuffer.mTotalRows;
-        mScreen.resize(mColumns, mRows, newTotalRows, cursor, getStyle(), isAlternateBufferActive());
+        int verticalShrink = mScreen.resize(mColumns, mRows, newTotalRows, cursor, getStyle(), isAlternateBufferActive());
+        graphics().onResize(verticalShrink, mScreen.getActiveTranscriptRows(), mCellWidth, mCellHeight);
         mCursorCol = cursor[0];
         mCursorRow = cursor[1];
     }
@@ -552,7 +586,7 @@ public final class TerminalEmulator {
             } else {
                 // Not a UTF-8 continuation byte so replace the entire sequence up to now with the replacement char:
                 mUtf8Index = mUtf8ToFollow = 0;
-                emitCodePoint(UNICODE_REPLACEMENT_CHAR);
+                processCodePoint(UNICODE_REPLACEMENT_CHAR);
                 // The Unicode Standard Version 6.2 – Core Specification
                 // (http://www.unicode.org/versions/Unicode6.2.0/ch03.pdf):
                 // "If the converter encounters an ill-formed UTF-8 code unit sequence which starts with a valid first
@@ -583,9 +617,33 @@ public final class TerminalEmulator {
 
     public void processCodePoint(int b) {
         if (mEscapeState == ESC_APC || mEscapeState == ESC_APC_ESC) {
-            if (b == 24 || b == 26 || (mEscapeState == ESC_APC_ESC && b == '\\')) {
+            if (mEscapeState == ESC_APC_ESC && b == 92) {
                 finishSequence();
+                if (!mDiscardApc && mGraphicsCommand.length() > 0) {
+                    graphics().handle(mGraphicsCommand.toString(), this, mSession);
+                }
+                mGraphicsCommand.setLength(0);
+            } else if (b == 24 || b == 26) {
+                finishSequence();
+                mGraphicsCommand.setLength(0);
+                graphics().cancelUpload();
             } else {
+                if (b == 27 && mEscapeState == ESC_APC_ESC) {
+                    if (mGraphicsCommand.length() > 0) graphics().cancelUpload();
+                    mDiscardApc = true;
+                    mGraphicsCommand.setLength(0);
+                }
+                if (b != 27 && !mDiscardApc) {
+                    if (mEscapeState == ESC_APC_ESC || b < 32 || b > 126
+                        || mGraphicsCommand.length() >= MAX_GRAPHICS_APC
+                        || (mGraphicsCommand.length() == 0 && b != 'G')) {
+                        if (mGraphicsCommand.length() > 0) graphics().cancelUpload();
+                        mDiscardApc = true;
+                        mGraphicsCommand.setLength(0);
+                    } else {
+                        mGraphicsCommand.append((char) b);
+                    }
+                }
                 mEscapeState = b == 27 ? ESC_APC_ESC : ESC_APC;
             }
             return;
@@ -1226,8 +1284,10 @@ public final class TerminalEmulator {
                     // Check if buffer size needs to be updated:
                     if (resized) resizeScreen();
                     // Clear new screen if alt buffer:
-                    if (newScreen == mAltBuffer)
+                    if (newScreen == mAltBuffer) {
+                        mAltGraphics.eraseScreen(true, mCellWidth, mCellHeight);
                         newScreen.blockSet(0, 0, mColumns, mRows, ' ', getStyle());
+                    }
                 }
                 break;
             }
@@ -1243,7 +1303,7 @@ public final class TerminalEmulator {
         }
     }
 
-    boolean isSynchronizedUpdateInProgress() {
+    public boolean isSynchronizedUpdateInProgress() {
         return isDecsetInternalBitSet(DECSET_BIT_SYNCHRONIZED_UPDATE);
     }
 
@@ -1335,6 +1395,7 @@ public final class TerminalEmulator {
         mEscapeState = ESC;
         mArgIndex = 0;
         Arrays.fill(mArgs, -1);
+        Arrays.fill(mSubArgument, false);
     }
 
     private void doLinefeed() {
@@ -1431,6 +1492,7 @@ public final class TerminalEmulator {
                 if (mCursorRow <= mTopMargin) {
                     mScreen.blockCopy(0, mTopMargin, mColumns, mBottomMargin - (mTopMargin + 1), 0, mTopMargin + 1);
                     blockClear(0, mTopMargin, mColumns);
+                    scrollGraphics(mTopMargin, mBottomMargin, 1, false);
                 } else {
                     mCursorRow--;
                 }
@@ -1443,6 +1505,8 @@ public final class TerminalEmulator {
                 continueSequence(ESC_P);
                 break;
             case '_':
+                mGraphicsCommand.setLength(0);
+                mDiscardApc = false;
                 continueSequence(ESC_APC);
                 break;
             case '[':
@@ -1472,6 +1536,7 @@ public final class TerminalEmulator {
         state.mSavedEffect = mEffect;
         state.mSavedForeColor = mForeColor;
         state.mSavedBackColor = mBackColor;
+        state.mSavedUnderlineColor = mUnderlineColor;
         state.mSavedDecFlags = mCurrentDecSetFlags;
         state.mUseLineDrawingG0 = mUseLineDrawingG0;
         state.mUseLineDrawingG1 = mUseLineDrawingG1;
@@ -1485,6 +1550,7 @@ public final class TerminalEmulator {
         mEffect = state.mSavedEffect;
         mForeColor = state.mSavedForeColor;
         mBackColor = state.mSavedBackColor;
+        mUnderlineColor = state.mSavedUnderlineColor;
         int mask = (DECSET_BIT_AUTOWRAP | DECSET_BIT_ORIGIN_MODE);
         mCurrentDecSetFlags = (mCurrentDecSetFlags & ~mask) | (state.mSavedDecFlags & mask);
         mUseLineDrawingG0 = state.mUseLineDrawingG0;
@@ -1563,9 +1629,11 @@ public final class TerminalEmulator {
                     case 2: // Erase all of the display - all lines are erased, changed to single-width, and the cursor does not
                         // move..
                         blockClear(0, 0, mColumns, mRows);
+                        graphics().eraseScreen(false, mCellWidth, mCellHeight);
                         break;
                     case 3: // Delete all lines saved in the scrollback buffer (xterm etc)
                         mMainBuffer.clearTranscript();
+                        graphics().eraseScreen(true, mCellWidth, mCellHeight);
                         break;
                     default:
                         unknownSequence(b);
@@ -1597,6 +1665,7 @@ public final class TerminalEmulator {
                 int linesToMove = linesAfterCursor - linesToInsert;
                 mScreen.blockCopy(0, mCursorRow, mColumns, linesToMove, 0, mCursorRow + linesToInsert);
                 blockClear(0, mCursorRow, mColumns, linesToInsert);
+                scrollGraphics(mCursorRow, mBottomMargin, linesToInsert, false);
             }
             break;
             case 'M': // "${CSI}${N}M" - delete N lines (DL).
@@ -1607,6 +1676,7 @@ public final class TerminalEmulator {
                 int linesToMove = linesAfterCursor - linesToDelete;
                 mScreen.blockCopy(0, mCursorRow + linesToDelete, mColumns, linesToMove, 0, mCursorRow);
                 blockClear(0, mCursorRow + linesToMove, mColumns, linesToDelete);
+                scrollGraphics(mCursorRow, mBottomMargin, -linesToDelete, false);
             }
             break;
             case 'P': // "${CSI}{N}P" - delete ${N} characters (DCH).
@@ -1641,6 +1711,7 @@ public final class TerminalEmulator {
                     final int linesToScroll = Math.min(linesBetweenTopAndBottomMargins, linesToScrollArg);
                     mScreen.blockCopy(0, mTopMargin, mColumns, linesBetweenTopAndBottomMargins - linesToScroll, 0, mTopMargin + linesToScroll);
                     blockClear(0, mTopMargin, mColumns, linesToScroll);
+                    scrollGraphics(mTopMargin, mBottomMargin, linesToScroll, false);
                 } else {
                     // "${CSI}${func};${startx};${starty};${firstrow};${lastrow}T" - initiate highlight mouse tracking.
                     unimplementedSequence(b);
@@ -1767,8 +1838,10 @@ public final class TerminalEmulator {
                         mSession.write("\033[3;0;0t");
                         break;
                     case 14: // Report xterm window in pixels. Result is CSI 4 ; height ; width t
-                        // We just report characters time 12 here.
-                        mSession.write(String.format(Locale.US, "\033[4;%d;%dt", mRows * 12, mColumns * 12));
+                        mSession.write(String.format(Locale.US, "\033[4;%d;%dt", mRows * mCellHeight, Math.round(mColumns * mCellWidth)));
+                        break;
+                    case 16: // Report cell height and width in pixels.
+                        mSession.write(String.format(Locale.US, "\033[6;%d;%dt", mCellHeight, Math.round(mCellWidth)));
                         break;
                     case 18: // Report the size of the text area in characters. Result is CSI 8 ; height ; width t
                         mSession.write(String.format(Locale.US, "\033[8;%d;%dt", mRows, mColumns));
@@ -1817,6 +1890,7 @@ public final class TerminalEmulator {
     private void selectGraphicRendition() {
         if (mArgIndex >= mArgs.length) mArgIndex = mArgs.length - 1;
         for (int i = 0; i <= mArgIndex; i++) {
+            if (mSubArgument[i]) continue;
             int code = mArgs[i];
             if (code < 0) {
                 if (mArgIndex > 0) {
@@ -1828,6 +1902,7 @@ public final class TerminalEmulator {
             if (code == 0) { // reset
                 mForeColor = TextStyle.COLOR_INDEX_FOREGROUND;
                 mBackColor = TextStyle.COLOR_INDEX_BACKGROUND;
+                mUnderlineColor = 0;
                 mEffect = 0;
             } else if (code == 1) {
                 mEffect |= TextStyle.CHARACTER_ATTRIBUTE_BOLD;
@@ -1865,44 +1940,23 @@ public final class TerminalEmulator {
                 mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_STRIKETHROUGH;
             } else if (code >= 30 && code <= 37) {
                 mForeColor = code - 30;
-            } else if (code == 38 || code == 48) {
-                // Extended set foreground(38)/background (48) color.
-                // This is followed by either "2;$R;$G;$B" to set a 24-bit color or
-                // "5;$INDEX" to set an indexed color.
-                if (i + 2 > mArgIndex) continue;
-                int firstArg = mArgs[i + 1];
-                if (firstArg == 2) {
-                    if (i + 4 > mArgIndex) {
-                        mClient.logWarn(LOG_TAG, "Too few CSI" + code + ";2 RGB arguments");
-                    } else {
-                        int red = mArgs[i + 2], green = mArgs[i + 3], blue = mArgs[i + 4];
-                        if (red < 0 || green < 0 || blue < 0 || red > 255 || green > 255 || blue > 255) {
-                            finishSequenceAndLogError("Invalid RGB: " + red + "," + green + "," + blue);
-                        } else {
-                            int argbColor = 0xff000000 | (red << 16) | (green << 8) | blue;
-                            if (code == 38) {
-                                mForeColor = argbColor;
-                            } else {
-                                mBackColor = argbColor;
-                            }
-                        }
-                        i += 4; // "2;P_r;P_g;P_r"
-                    }
-                } else if (firstArg == 5) {
-                    int color = mArgs[i + 2];
-                    i += 2; // "5;P_s"
-                    if (color >= 0 && color < TextStyle.NUM_INDEXED_COLORS) {
-                        if (code == 38) {
-                            mForeColor = color;
-                        } else {
-                            mBackColor = color;
-                        }
-                    } else {
-                        if (LOG_ESCAPE_SEQUENCES) mClient.logWarn(LOG_TAG, "Invalid color index: " + color);
-                    }
-                } else {
-                    finishSequenceAndLogError("Invalid ISO-8613-3 SGR first argument: " + firstArg);
+            } else if (code == 38 || code == 48 || code == 58) {
+                int end = i + 1;
+                while (end <= mArgIndex && mSubArgument[end]) end++;
+                boolean colon = end > i + 1;
+                if (!colon && i < mArgIndex) {
+                    int count = mArgs[i + 1] == 2 ? 4 : mArgs[i + 1] == 5 ? 2 : 1;
+                    end = Math.min(mArgIndex + 1, i + 1 + count);
                 }
+                int color = parseSgrColor(i + 1, end, colon);
+                if (color != TextStyle.COLOR_INDEX_FOREGROUND) {
+                    if (code == 38) mForeColor = color;
+                    else if (code == 48) mBackColor = color;
+                    else mUnderlineColor = color;
+                }
+                i = end - 1;
+            } else if (code == 59) {
+                mUnderlineColor = 0;
             } else if (code == 39) { // Set default foreground color.
                 mForeColor = TextStyle.COLOR_INDEX_FOREGROUND;
             } else if (code >= 40 && code <= 47) { // Set background color.
@@ -1918,6 +1972,20 @@ public final class TerminalEmulator {
                     mClient.logWarn(LOG_TAG, String.format("SGR unknown code %d", code));
             }
         }
+    }
+
+    private int parseSgrColor(int start, int end, boolean colon) {
+        int length = end - start;
+        if (length == 2 && mArgs[start] == 5 && mArgs[start + 1] >= 0 && mArgs[start + 1] <= 255) {
+            return mArgs[start + 1];
+        }
+        if ((length == 4 || (colon && length == 5)) && mArgs[start] == 2) {
+            int r = mArgs[end - 3], g = mArgs[end - 2], b = mArgs[end - 1];
+            if (r >= 0 && r <= 255 && g >= 0 && g <= 255 && b >= 0 && b <= 255) {
+                return 0xff000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        return TextStyle.COLOR_INDEX_FOREGROUND;
     }
 
     private void doOsc(int b) {
@@ -2177,12 +2245,18 @@ public final class TerminalEmulator {
             mScreen.blockCopy(mLeftMargin, mTopMargin + 1, mRightMargin - mLeftMargin, mBottomMargin - mTopMargin - 1, mLeftMargin, mTopMargin);
             // .. and blank bottom row between margins:
             mScreen.blockSet(mLeftMargin, mBottomMargin - 1, mRightMargin - mLeftMargin, 1, ' ', mEffect);
+            scrollGraphics(mTopMargin, mBottomMargin, -1, false);
         } else {
             mScreen.scrollDownOneLine(mTopMargin, mBottomMargin, getStyle());
+            scrollGraphics(mTopMargin, mBottomMargin, -1, mTopMargin == 0 && mBottomMargin == mRows);
         }
     }
 
     /** Process the next ASCII character of a parameter. */
+    private void scrollGraphics(int top, int bottom, int delta, boolean fullPageUp) {
+        graphics().scroll(top, bottom, delta, mScreen.getActiveTranscriptRows(), fullPageUp, mCellWidth, mCellHeight);
+    }
+
     private void parseArg(int b) {
         if (b >= '0' && b <= '9') {
             if (mArgIndex < mArgs.length) {
@@ -2197,9 +2271,10 @@ public final class TerminalEmulator {
                 mArgs[mArgIndex] = value;
             }
             continueSequence(mEscapeState);
-        } else if (b == ';') {
+        } else if (b == ';' || (b == ':' && mEscapeState == ESC_CSI)) {
             if (mArgIndex < mArgs.length) {
                 mArgIndex++;
+                if (mArgIndex < mArgs.length) mSubArgument[mArgIndex] = b == ':';
             }
             continueSequence(mEscapeState);
         } else {
@@ -2421,7 +2496,7 @@ public final class TerminalEmulator {
         }
 
         int offsetDueToCombiningChar = ((displayWidth <= 0 && mCursorCol > 0 && !mAboutToAutoWrap) ? 1 : 0);
-        mScreen.setChar(mCursorCol - offsetDueToCombiningChar, mCursorRow, codePoint, getStyle());
+        mScreen.setChar(mCursorCol - offsetDueToCombiningChar, mCursorRow, codePoint, getStyle(), mUnderlineColor);
 
         if (autoWrap && displayWidth > 0)
             mAboutToAutoWrap = (mCursorCol == mRightMargin - displayWidth);
@@ -2462,6 +2537,10 @@ public final class TerminalEmulator {
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
         mUserVariables.clear();
+        mGraphicsCommand.setLength(0);
+        mMainGraphics.clear();
+        mAltGraphics.clear();
+        mUnderlineColor = mSavedStateMain.mSavedUnderlineColor = mSavedStateAlt.mSavedUnderlineColor = 0;
         setCursorStyle();
         if (mClient != null) mClient.onTerminalCursorBlinkChange(mClient.getTerminalCursorBlinkInterval() > 0);
         mArgIndex = 0;
@@ -2530,7 +2609,7 @@ public final class TerminalEmulator {
     static final class SavedScreenState {
         /** Saved state of the cursor position, Used to implement the save/restore cursor position escape sequences. */
         int mSavedCursorRow, mSavedCursorCol;
-        int mSavedEffect, mSavedForeColor, mSavedBackColor;
+        int mSavedEffect, mSavedForeColor, mSavedBackColor, mSavedUnderlineColor;
         int mSavedDecFlags;
         boolean mUseLineDrawingG0, mUseLineDrawingG1, mUseLineDrawingUsesG0 = true;
     }

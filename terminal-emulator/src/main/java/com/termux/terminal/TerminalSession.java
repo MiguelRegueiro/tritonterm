@@ -87,6 +87,8 @@ public final class TerminalSession extends TerminalOutput {
         }
     };
 
+    private GraphicsTransfer mGraphicsTransfer;
+
     private final String mShellPath;
     private final String mCwd;
     private final String[] mArgs;
@@ -117,6 +119,12 @@ public final class TerminalSession extends TerminalOutput {
         this.mShowProcessCompletionMessage = showProcessCompletionMessage;
     }
 
+    public void setGraphicsTransfer(GraphicsTransfer transfer) {
+        mGraphicsTransfer = transfer;
+    }
+
+    @Override GraphicsTransfer graphicsTransfer() { return mGraphicsTransfer; }
+
     static String processCompletionMessage(boolean enabled, int exitCode) {
         if (!enabled) return null;
 
@@ -144,12 +152,19 @@ public final class TerminalSession extends TerminalOutput {
 
     /** Inform the attached pty of the new size and reflow or initialize the emulator. */
     public void updateSize(int columns, int rows) {
+        updateSize(columns, rows, 0, 0);
+    }
+
+    public void updateSize(int columns, int rows, float cellWidth, int cellHeight) {
         if (mEmulator == null) {
-            initializeEmulator(columns, rows);
+            initializeEmulator(columns, rows, cellWidth, cellHeight);
         } else {
+            boolean resizedGrid = mEmulator.mColumns != columns || mEmulator.mRows != rows;
+            if (!resizedGrid && mEmulator.getCellWidth() == cellWidth && mEmulator.getCellHeight() == cellHeight) return;
+            mEmulator.setCellSize(cellWidth, cellHeight);
             // A full-screen TUI has not redrawn its layout for the new grid yet.
             // Avoid exposing the emulator's reflowed copy of the old frame.
-            if (mEmulator.isAlternateBufferActive()) {
+            if (resizedGrid && mEmulator.isAlternateBufferActive()) {
                 mResizeRedrawPending = true;
                 if (!mEmulator.isSynchronizedUpdateInProgress()) {
                     // Keep the last complete frame hidden until output arrives. If the
@@ -160,8 +175,16 @@ public final class TerminalSession extends TerminalOutput {
                     scheduleSynchronizedUpdateTimeout();
                 }
             }
-            JNI.setPtyWindowSize(mTerminalFileDescriptor, rows, columns);
+            setPtyWindowSize(columns, rows, cellWidth, cellHeight);
             mEmulator.resize(columns, rows);
+        }
+    }
+
+    private void setPtyWindowSize(int columns, int rows, float cellWidth, int cellHeight) {
+        if (cellWidth <= 0 || cellHeight <= 0 ||
+            JNI.setPtyWindowSizeWithPixels(mTerminalFileDescriptor, rows, columns,
+                Math.min(65535, Math.round(columns * cellWidth)), (int) Math.min(65535L, (long) rows * cellHeight)) != 0) {
+            JNI.setPtyWindowSize(mTerminalFileDescriptor, rows, columns);
         }
     }
 
@@ -194,11 +217,17 @@ public final class TerminalSession extends TerminalOutput {
      * @param rows    The number of rows in the terminal window.
      */
     public void initializeEmulator(int columns, int rows) {
+        initializeEmulator(columns, rows, 0, 0);
+    }
+
+    private void initializeEmulator(int columns, int rows, float cellWidth, int cellHeight) {
         mEmulator = new TerminalEmulator(this, columns, rows, mTranscriptRows, mClient);
+        mEmulator.setCellSize(cellWidth, cellHeight);
 
         int[] processId = new int[1];
         mTerminalFileDescriptor = JNI.createSubprocess(mShellPath, mCwd, mArgs, mEnv, processId, rows, columns);
         mShellPid = processId[0];
+        if (cellWidth > 0 && cellHeight > 0) setPtyWindowSize(columns, rows, cellWidth, cellHeight);
 
         final FileDescriptor terminalFileDescriptorWrapped = wrapFileDescriptor(mTerminalFileDescriptor, mClient);
 

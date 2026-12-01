@@ -21,6 +21,8 @@ public final class TerminalRow {
     boolean mLineWrap;
     /** The style bits of each cell in the row. See {@link TextStyle}. */
     final long[] mStyle;
+    private int[] mUnderlineColors;
+    private boolean mHasImagePlaceholders;
     /** If this row might contain chars with width != 1, used for deactivating fast path */
     boolean mHasNonOneWidthOrSurrogateChars;
 
@@ -38,6 +40,8 @@ public final class TerminalRow {
         final int x1 = line.findStartOfColumn(sourceX1);
         final int x2 = line.findStartOfColumn(sourceX2);
         boolean startingFromSecondHalfOfWideChar = (sourceX1 > 0 && line.wideDisplayCharacterStartingAt(sourceX1 - 1));
+        final int[] sourceUnderline = this == line && mUnderlineColors != null ? mUnderlineColors.clone() : line.mUnderlineColors;
+        final long[] sourceStyles = this == line ? mStyle.clone() : line.mStyle;
         final char[] sourceChars = (this == line) ? Arrays.copyOf(line.mText, line.mText.length) : line.mText;
         int latestNonCombiningWidth = 0;
         for (int i = x1; i < x2; i++) {
@@ -54,7 +58,7 @@ public final class TerminalRow {
                 sourceX1 += latestNonCombiningWidth;
                 latestNonCombiningWidth = w;
             }
-            setChar(destinationX, codePoint, line.getStyle(sourceX1));
+            setChar(destinationX, codePoint, sourceStyles[sourceX1], sourceUnderline == null ? 0 : sourceUnderline[sourceX1]);
         }
     }
 
@@ -118,15 +122,35 @@ public final class TerminalRow {
     public void clear(long style) {
         Arrays.fill(mText, ' ');
         Arrays.fill(mStyle, style);
+        mUnderlineColors = null;
+        mHasImagePlaceholders = false;
         mSpaceUsed = (short) mColumns;
         mHasNonOneWidthOrSurrogateChars = false;
     }
 
     // https://github.com/steven676/Android-Terminal-Emulator/commit/9a47042620bec87617f0b4f5d50568535668fe26
     public void setChar(int columnToSet, int codePoint, long style) {
-        mStyle[columnToSet] = style;
+        setChar(columnToSet, codePoint, style, 0);
+    }
 
+    public int getUnderlineColor(int column) {
+        return mUnderlineColors == null ? 0 : mUnderlineColors[column];
+    }
+
+    private void setUnderlineColor(int column, int color) {
+        if (mUnderlineColors == null && color != 0) mUnderlineColors = new int[mColumns];
+        if (mUnderlineColors != null) mUnderlineColors[column] = color;
+    }
+
+    boolean hasImagePlaceholders() { return mHasImagePlaceholders; }
+
+    void setChar(int columnToSet, int codePoint, long style, int underlineColor) {
+        if (codePoint == KittyGraphics.PLACEHOLDER) mHasImagePlaceholders = true;
         final int newCodePointDisplayWidth = WcWidth.width(codePoint);
+        if (newCodePointDisplayWidth > 0) {
+            mStyle[columnToSet] = style;
+            setUnderlineColor(columnToSet, underlineColor);
+        }
 
         // Fast path when we don't have any chars with width != 1
         if (!mHasNonOneWidthOrSurrogateChars) {
@@ -169,6 +193,8 @@ public final class TerminalRow {
         // Find how many chars this column will need
         int newCharactersUsedForColumn = Character.charCount(codePoint);
         if (newIsCombining) {
+            if (Character.codePointAt(text, oldStartOfColumnIndex, mSpaceUsed) == KittyGraphics.PLACEHOLDER
+                && Character.codePointCount(text, oldStartOfColumnIndex, oldCharactersUsedForColumn) > 3) return;
             // Combining characters are added to the contents of the column instead of overwriting them, so that they
             // modify the existing contents.
             // FIXME: Put a limit of combining characters.

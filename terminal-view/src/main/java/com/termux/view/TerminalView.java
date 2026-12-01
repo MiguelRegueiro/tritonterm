@@ -994,8 +994,9 @@ public final class TerminalView extends View {
         int newColumns = Math.max(4, (int) (viewWidth / mRenderer.mFontWidth));
         int newRows = Math.max(4, (viewHeight - mRenderer.mFontLineSpacingAndAscent) / mRenderer.mFontLineSpacing);
 
-        if (mEmulator == null || newColumns != mEmulator.mColumns || newRows != mEmulator.mRows) {
-            mTermSession.updateSize(newColumns, newRows);
+        boolean resizedGrid = mEmulator == null || newColumns != mEmulator.mColumns || newRows != mEmulator.mRows;
+        mTermSession.updateSize(newColumns, newRows, mRenderer.mFontWidth, mRenderer.mFontLineSpacing);
+        if (resizedGrid) {
             mEmulator = mTermSession.getEmulator();
             mClient.onEmulatorSet();
 
@@ -1029,6 +1030,10 @@ public final class TerminalView extends View {
                     mTextSelectionCursorController.getSelectors(sel);
                 }
 
+                if (!mEmulator.isSynchronizedUpdateInProgress()) {
+                    long nextFrame = mEmulator.graphics().updateAnimations(SystemClock.uptimeMillis());
+                    if (nextFrame != Long.MAX_VALUE) postInvalidateDelayed(nextFrame);
+                }
                 float verticalOffset = -getScrollPixelRemainder();
                 int saveCount = canvas.save();
                 try {

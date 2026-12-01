@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added Kitty graphics, including ordinary images, Unicode placeholders, relative placements, and animation. Placeholders follow the terminal cells through redraws, scrollback, and font zoom.
 - Added Kitty-style cursor settings to `tritonterm.conf`, including shape, blink interval, cursor colors, and beam and underline thickness. Thickness scales with terminal zoom. The default beam thickness is 3.5 px at the 32 px reference font size.
 - Added experimental chroot-ng support for Arch Linux ARM. Set `arch_runtime chroot-ng` in `tritonterm.conf` to try it. PRoot remains the default.
 - Added opt-in profiling for PRoot and chroot-ng, including a helper for collecting runtime profiles on Android.

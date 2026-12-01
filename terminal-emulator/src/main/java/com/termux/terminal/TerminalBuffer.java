@@ -197,7 +197,8 @@ public final class TerminalBuffer {
      * @param newRows    The number of rows the screen should have.
      * @param cursor     An int[2] containing the (column, row) cursor location.
      */
-    public void resize(int newColumns, int newRows, int newTotalRows, int[] cursor, long currentStyle, boolean altScreen) {
+    public int resize(int newColumns, int newRows, int newTotalRows, int[] cursor, long currentStyle, boolean altScreen) {
+        int verticalShrink = 0;
         // newRows > mTotalRows should not normally happen since mTotalRows is TRANSCRIPT_ROWS (10000):
         if (newColumns == mColumns && newRows <= mTotalRows) {
             // Fast resize where just the rows changed.
@@ -226,6 +227,7 @@ public final class TerminalBuffer {
             mTotalRows = newTotalRows;
             mActiveTranscriptRows = altScreen ? 0 : Math.max(0, mActiveTranscriptRows + shiftDownOfTopRow);
             cursor[1] -= shiftDownOfTopRow;
+            verticalShrink = Math.max(0, shiftDownOfTopRow);
             mScreenRows = newRows;
         } else {
             // Copy away old state and update new:
@@ -283,9 +285,21 @@ public final class TerminalBuffer {
                 int lastNonSpaceIndex = 0;
                 boolean justToCursor = false;
                 if (cursorAtThisRow || oldLine.mLineWrap) {
-                    // Take the whole line, either because of cursor on it, or if line wrapping.
+                    // Keep the entire cell containing the cursor, including any combining characters.
                     lastNonSpaceIndex = oldLine.getSpaceUsed();
-                    if (cursorAtThisRow) justToCursor = true;
+                    if (cursorAtThisRow && !oldLine.mLineWrap) {
+                        justToCursor = true;
+                        // Text applications can move the cursor left after drawing placeholder cells.
+                        for (int i = oldLine.findStartOfColumn(oldCursorColumn + 1);
+                             i + 1 < lastNonSpaceIndex; i++) {
+                            if (Character.isSurrogatePair(oldLine.mText[i], oldLine.mText[i + 1]) &&
+                                KittyGraphics.isPlaceholder(Character.toCodePoint(oldLine.mText[i], oldLine.mText[i + 1]))) {
+                                justToCursor = false;
+                                while (lastNonSpaceIndex > 0 && oldLine.mText[lastNonSpaceIndex - 1] == ' ') lastNonSpaceIndex--;
+                                break;
+                            }
+                        }
+                    }
                 } else {
                     for (int i = 0; i < oldLine.getSpaceUsed(); i++)
                         // NEWLY INTRODUCED BUG! Should not index oldLine.mStyle with char indices
@@ -317,7 +331,8 @@ public final class TerminalBuffer {
 
                     int offsetDueToCombiningChar = ((displayWidth <= 0 && currentOutputExternalColumn > 0) ? 1 : 0);
                     int outputColumn = currentOutputExternalColumn - offsetDueToCombiningChar;
-                    setChar(outputColumn, currentOutputExternalRow, codePoint, styleAtCol);
+                    int underlineColor = displayWidth > 0 ? oldLine.getUnderlineColor(currentOldCol) : 0;
+                    setChar(outputColumn, currentOutputExternalRow, codePoint, styleAtCol, underlineColor);
 
                     if (displayWidth > 0) {
                         if (oldCursorRow == externalOldRow && oldCursorColumn == currentOldCol) {
@@ -327,8 +342,9 @@ public final class TerminalBuffer {
                         }
                         currentOldCol += displayWidth;
                         currentOutputExternalColumn += displayWidth;
-                        if (justToCursor && newCursorPlaced) break;
                     }
+                    if (justToCursor && newCursorPlaced &&
+                        (i + 1 == lastNonSpaceIndex || WcWidth.width(oldLine.mText, i + 1) > 0)) break;
                 }
                 // Old row has been copied. Check if we need to insert newline if old line was not wrapping:
                 if (externalOldRow != (oldScreenRows - 1) && !oldLine.mLineWrap) {
@@ -348,6 +364,7 @@ public final class TerminalBuffer {
 
         // Handle cursor scrolling off screen:
         if (cursor[0] < 0 || cursor[1] < 0) cursor[0] = cursor[1] = 0;
+        return verticalShrink;
     }
 
     /**
@@ -446,10 +463,14 @@ public final class TerminalBuffer {
     }
 
     public void setChar(int column, int row, int codePoint, long style) {
+        setChar(column, row, codePoint, style, 0);
+    }
+
+    void setChar(int column, int row, int codePoint, long style, int underlineColor) {
         if (row >= mScreenRows || column >= mColumns)
             throw new IllegalArgumentException("row=" + row + ", column=" + column + ", mScreenRows=" + mScreenRows + ", mColumns=" + mColumns);
         row = externalToInternalRow(row);
-        allocateFullLineIfNecessary(row).setChar(column, codePoint, style);
+        allocateFullLineIfNecessary(row).setChar(column, codePoint, style, underlineColor);
     }
 
     public long getStyleAt(int externalRow, int column) {

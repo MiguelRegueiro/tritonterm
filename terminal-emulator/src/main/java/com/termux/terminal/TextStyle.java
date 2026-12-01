@@ -66,6 +66,10 @@ public final class TextStyle {
         return result;
     }
 
+    public static long hidePlaceholder(long style) {
+        return encode(COLOR_INDEX_FOREGROUND, decodeBackColor(style), CHARACTER_ATTRIBUTE_INVISIBLE);
+    }
+
     public static int decodeForeColor(long style) {
         if ((style & CHARACTER_ATTRIBUTE_TRUECOLOR_FOREGROUND) == 0) {
             return (int) ((style >>> 40) & 0b111111111L);

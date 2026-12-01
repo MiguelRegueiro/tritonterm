@@ -1,1 +1,2 @@
 scripts/patches/*.patch whitespace=-blank-at-eol,-space-before-tab
+app/src/androidTest/assets/kitty-*.ansi binary
