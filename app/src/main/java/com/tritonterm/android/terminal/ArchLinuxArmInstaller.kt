@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStream
@@ -36,8 +37,8 @@ internal object ArchLinuxArmInstaller {
         if (ArchLinuxArmBootstrap.isInstalled(appContext)) {
             return runSingleFlight(appContext, "setup") { app ->
                 TerminalDiagnostics.record(app, "setup", "started", mapOf("launch_mode" to "validate_existing_rootfs"))
-                check(ArchRootfsRelease.isPreparedImage(ArchLinuxArmBootstrap.rootfs(app))) {
-                    "The installed Arch rootfs does not match the APK's pinned development image. It was left untouched."
+                val installedVersion = checkNotNull(ArchRootfsRelease.installedVersion(ArchLinuxArmBootstrap.rootfs(app))) {
+                    "The installed Arch rootfs is missing its TritonTerm release metadata. It was left untouched."
                 }
                 check(ArchGuestUser.hasUsableShell(ArchLinuxArmBootstrap.rootfs(app))) {
                     "The installed rootfs does not contain the triton Fish login. It was left untouched."
@@ -61,7 +62,7 @@ internal object ArchLinuxArmInstaller {
                     "developer_image",
                     if (featureWarnings.isEmpty()) "feature_checks_passed" else "feature_checks_completed_with_warnings",
                     mapOf(
-                        "version" to ArchRootfsRelease.pinnedVersion(),
+                        "version" to installedVersion,
                         "account" to ArchGuestUser.NAME,
                         "feature_warning_count" to featureWarnings.distinct().size,
                         "feature_warnings" to featureWarnings.distinct()
@@ -76,7 +77,8 @@ internal object ArchLinuxArmInstaller {
                 mutableState.value = mutableState.value.copy(stage = value.stage, progress = value)
             }
             ArchLinuxArmBootstrap.prepare(app, progress)
-            if (!ArchLinuxArmBootstrap.isRootfsExtracted(app)) {
+            val needsExtraction = !ArchLinuxArmBootstrap.isRootfsExtracted(app)
+            if (needsExtraction) {
                 progress(TerminalSetupProgress(TerminalSetupStage.INSTALLING))
                 TerminalSetupProgressFile.begin(app)
                 val install = runProcess(
@@ -92,8 +94,11 @@ internal object ArchLinuxArmInstaller {
             check(ArchLinuxArmBootstrap.isRootfsExtracted(app)) {
                 "pr-cli exited successfully, but required rootfs validation failed. Existing data was preserved. See Logs."
             }
-            check(ArchRootfsRelease.isPreparedImage(ArchLinuxArmBootstrap.rootfs(app))) {
-                "This Arch rootfs is not the pinned TritonTerm development image. It was left untouched. Remove the previous Arch rootfs or reinstall TritonTerm, then install the signed image."
+            val installedVersion = checkNotNull(ArchRootfsRelease.installedVersion(ArchLinuxArmBootstrap.rootfs(app))) {
+                "The Arch rootfs is missing compatible TritonTerm release metadata. It was left untouched."
+            }
+            check(!needsExtraction || installedVersion == ArchRootfsRelease.pinnedVersion()) {
+                "The newly extracted Arch image does not match the APK's pinned release. It was left untouched."
             }
             check(ArchGuestUser.hasUsableShell(ArchLinuxArmBootstrap.rootfs(app))) {
                 "The signed image does not contain the required triton login shell (UID/GID 1000, /home/triton, Fish). The image was preserved."
@@ -123,7 +128,7 @@ internal object ArchLinuxArmInstaller {
                 "developer_image",
                 if (featureWarnings.isEmpty()) "feature_checks_passed" else "feature_checks_completed_with_warnings",
                 mapOf(
-                    "version" to ArchRootfsRelease.pinnedVersion(),
+                    "version" to installedVersion,
                     "account" to ArchGuestUser.NAME,
                     "feature_warning_count" to featureWarnings.distinct().size,
                     "feature_warnings" to featureWarnings.distinct()
@@ -137,10 +142,14 @@ internal object ArchLinuxArmInstaller {
         if (!inFlight.compareAndSet(false, true)) return false
         val appContext = context.applicationContext
         mutableState.value = mutableState.value.copy(running = true, error = null)
-        if (phase == "setup") TerminalForegroundService.startSetup(appContext)
         scope.launch {
             var succeeded = false
+            var setupServiceStarted = false
             try {
+                if (phase == "setup") {
+                    withContext(Dispatchers.Main.immediate) { TerminalForegroundService.startSetup(appContext) }
+                    setupServiceStarted = true
+                }
                 work(appContext)
                 succeeded = true
             } catch (failure: Exception) {
@@ -155,7 +164,7 @@ internal object ArchLinuxArmInstaller {
                 if (succeeded && phase == "setup") {
                     ArchLinuxArmBootstrap.removeDownloadedArchiveAfterSuccess(appContext)
                 }
-                if (phase == "setup") TerminalForegroundService.stop(appContext)
+                if (setupServiceStarted) TerminalForegroundService.stop(appContext)
                 mutableState.value = mutableState.value.copy(
                     stage = if (succeeded && phase == "setup") TerminalSetupStage.READY else mutableState.value.stage,
                     progress = if (succeeded && phase == "setup") TerminalSetupProgress(TerminalSetupStage.READY) else mutableState.value.progress,

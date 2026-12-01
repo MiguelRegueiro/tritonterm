@@ -31,12 +31,8 @@ internal object ArchLinuxArmBootstrap {
     private const val MAX_SIGNATURE_BYTES = 1024L * 1024
     private const val HTTP_RANGE_NOT_SATISFIABLE = 416
 
-    fun isInstalled(context: Context): Boolean {
-        val root = rootfs(context)
-        return ArchRootfsReadiness.isPrepared(root, installingMarker(context)) &&
-            ArchRootfsRelease.isPreparedImage(root) &&
-            ArchGuestUser.hasUsableShell(root)
-    }
+    fun isInstalled(context: Context): Boolean =
+        ArchRootfsReadiness.isInstalled(rootfs(context), installingMarker(context))
 
     /** A completed extraction can be resumed through pacman preparation after an app/process interruption. */
     fun isRootfsExtracted(context: Context): Boolean {
@@ -364,6 +360,10 @@ internal object ArchRootfsReadiness {
 
     fun isPrepared(root: File, installingMarker: File): Boolean =
         isExtracted(root, installingMarker) && File(root, PROFILE_MARKER).isFile
+
+    fun isInstalled(root: File, installingMarker: File): Boolean =
+        isPrepared(root, installingMarker) && ArchRootfsRelease.installedVersion(root) != null &&
+            ArchGuestUser.hasUsableShell(root)
 }
 
 /** Prebuilt-image feature inventory. Failures are reported but do not gate shell startup. */

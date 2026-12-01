@@ -15,6 +15,7 @@ import java.util.Base64
 internal object ArchRootfsRelease {
     const val MANIFEST_FORMAT = "tritonterm-arch-rootfs-v1"
     const val ARCHIVE_PREFIX = "tritonterm-archlinuxarm-aarch64-"
+    private val versionPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
     data class Manifest(
         val version: String,
@@ -31,13 +32,17 @@ internal object ArchRootfsRelease {
         releaseBaseUrl().startsWith("https://") && releaseBaseUrl().endsWith("/${releaseTag()}")
     fun archiveName(version: String = pinnedVersion()) = "$ARCHIVE_PREFIX$version.tar.gz"
 
-    fun isPreparedImage(root: File): Boolean {
+    /** The install's provenance marker is independent of the APK's fresh-download pin. */
+    fun installedVersion(root: File): String? {
         val marker = File(root, "etc/tritonterm/rootfs-release")
         val metadataMode = File(root, "etc/tritonterm/proot-userland-metadata-v1")
-        return marker.isFile && !java.nio.file.Files.isSymbolicLink(marker.toPath()) &&
-            metadataMode.isFile && !java.nio.file.Files.isSymbolicLink(metadataMode.toPath()) &&
-            runCatching { metadataMode.readText().trim() == "v1" }.getOrDefault(false) &&
-            runCatching { marker.readText().trim() == pinnedVersion() }.getOrDefault(false) && pinnedVersion() != "unconfigured"
+        if (!marker.isFile || java.nio.file.Files.isSymbolicLink(marker.toPath()) ||
+            !metadataMode.isFile || java.nio.file.Files.isSymbolicLink(metadataMode.toPath())
+        ) return null
+        return runCatching {
+            if (metadataMode.readText().trim() != "v1") return@runCatching null
+            marker.readText().trim().takeIf { it != "unconfigured" && versionPattern.matches(it) }
+        }.getOrNull()
     }
 
     fun parseAndVerify(context: Context, manifestFile: File, signatureFile: File): Manifest {
@@ -88,7 +93,7 @@ internal object ArchRootfsRelease {
         require(values["format"] == MANIFEST_FORMAT) { "Unsupported rootfs manifest format." }
         val version = values["version"] ?: error("Rootfs manifest has no version.")
         require(version == expectedVersion) { "APK expects rootfs $expectedVersion, release provides $version." }
-        require(version.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"))) { "Invalid rootfs version." }
+        require(versionPattern.matches(version)) { "Invalid rootfs version." }
         val archive = values["archive"] ?: error("Rootfs manifest has no archive name.")
         require(archive == archiveName(version)) { "Rootfs manifest archive name does not match the pinned version." }
         val size = values["size"]?.toLongOrNull()?.takeIf { it > 0 && it <= 4L * 1024 * 1024 * 1024 }
