@@ -10,39 +10,64 @@ import org.junit.Test
 
 class ArchDeveloperEnvironmentTest {
     @Test
-    fun elioFocusMarkerWrapsAnExistingFishIntegration() {
+    fun elioPreviewsPreserveTheInstalledFishIntegration() {
+        checkElioWrapper(integrationInstalled = true)
+    }
+
+    @Test
+    fun elioPreviewsWorkWithoutTheFishIntegration() {
+        checkElioWrapper(integrationInstalled = false)
+    }
+
+    private fun checkElioWrapper(integrationInstalled: Boolean) {
         val home = Files.createTempDirectory("tritonterm-elio-test").toFile()
         try {
-            val functions = File(home, "fish/functions").apply { mkdirs() }
-            File(functions, "elio.fish").writeText(
-                """
-                function elio
-                    cd "${'$'}argv[1]"; or return
-                    printf '<%s>\n' "${'$'}argv[2]"
-                    return 17
-                end
-                """.trimIndent()
-            )
+            val bin = File(home, "bin").apply { mkdir() }
+            File(bin, "elio").apply {
+                writeText(
+                    "#!/bin/sh\nprintf '<%s> preview=%s\\n' \"${'$'}2\" \"${'$'}ELIO_IMAGE_PREVIEWS\"\nexit 17\n"
+                )
+                assertTrue(setExecutable(true))
+            }
+            if (integrationInstalled) {
+                val conf = File(home, "fish/conf.d").apply { mkdirs() }
+                File(conf, "elio.fish").writeText(
+                    """
+                    function elio
+                        command elio ${'$'}argv
+                        set -l exit_code ${'$'}status
+                        cd "${'$'}argv[1]"; or return
+                        return ${'$'}exit_code
+                    end
+                    """.trimIndent()
+                )
+            }
             val script = """
-                set -g fish_function_path "${'$'}HOME/fish/functions"
                 $ARCH_FISH_INIT
                 elio "${'$'}HOME" 'path with spaces'
                 printf 'exit=%s\ncwd=%s\n' "${'$'}status" "${'$'}PWD"
+                if set -q ELIO_IMAGE_PREVIEWS
+                    echo 'preview flag leaked'
+                end
             """.trimIndent()
-            val process = ProcessBuilder("fish", "--no-config", "-c", script)
+            val process = ProcessBuilder("fish", "-c", script)
                 .directory(home.parentFile)
                 .redirectErrorStream(true)
                 .apply {
+                    environment().remove("ELIO_IMAGE_PREVIEWS")
                     environment()["HOME"] = home.absolutePath
                     environment()["XDG_CONFIG_HOME"] = home.absolutePath
+                    environment()["XDG_CONFIG_DIRS"] = home.absolutePath
                     environment()["npm_config_prefix"] = home.absolutePath
+                    environment()["PATH"] = "${bin.absolutePath}:${environment()["PATH"]}"
                 }
                 .start()
             val output = process.inputStream.bufferedReader().use { it.readText() }
             assertEquals(0, process.waitFor())
+            val expectedDirectory = if (integrationInstalled) home else home.parentFile
             assertEquals(
-                "\u001b]1337;SetUserVar=elio=MQ==\u0007<path with spaces>\n" +
-                    "\u001b]1337;SetUserVar=elio\u0007exit=17\ncwd=${home.absolutePath}\n",
+                "\u001b]1337;SetUserVar=elio=MQ==\u0007<path with spaces> preview=1\n" +
+                    "\u001b]1337;SetUserVar=elio\u0007exit=17\ncwd=${expectedDirectory.absolutePath}\n",
                 output
             )
         } finally {

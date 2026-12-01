@@ -312,16 +312,17 @@ internal val ARCH_FISH_INIT = """
     if not set -q npm_config_prefix; and not set -q NPM_CONFIG_PREFIX; and not set -q npm_config_userconfig; and not set -q NPM_CONFIG_USERCONFIG; and not test -e "${'$'}HOME/.npmrc"
         printf '%s\n' 'prefix=${'$'}{HOME}/.local' >? "${'$'}HOME/.npmrc"
     end
-    # Supply the Kitty focus marker without advertising Kitty graphics support.
+    # Keep elio’s shell integration and scope its Kitty preview override to this command.
     if functions -q elio
         # Keep the elio Fish integration, including any directory change on exit.
         functions --copy elio __tritonterm_run_elio
     else
         function __tritonterm_run_elio
-            command /usr/bin/elio ${'$'}argv
+            command elio ${'$'}argv
         end
     end
-    function elio --description 'TritonTerm Kitty-compatible elio key maps'
+    function elio --description 'TritonTerm elio key maps and image previews'
+        set -lx ELIO_IMAGE_PREVIEWS 1
         printf '\e]1337;SetUserVar=elio=MQ==\a'
         __tritonterm_run_elio ${'$'}argv
         set -l elio_status ${'$'}status

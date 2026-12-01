@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Running `elio` from TritonTerm’s Fish shell enables image previews and preserves any installed `elio` shell integration.
 - Fish now renders the Starship prompt in the background so the shell can accept input while it loads.
 - Improved terminal scrolling, fling behavior, input responsiveness, and redraw performance.
 - Reduced guest filesystem overhead in PRoot and chroot-ng and improved executable loading in chroot-ng.
