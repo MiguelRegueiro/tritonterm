@@ -6,7 +6,7 @@ TritonTerm's first release is designed around one complete AArch64 rootfs image.
 
 The image contains one uncredentialed account named `triton`, with UID and primary GID 1000, home `/home/triton`, and Fish as its login shell. The account is fixed in the image; setup does not ask for a name or perform a first-boot rename. The app opens a shell once the signed image, account, home, and Fish executable are present. Developer-tool checks are recorded individually and never make an otherwise usable terminal inaccessible.
 
-The image has no shared password or generated SSH identity. The root and `triton` account password fields are locked and the builder rejects any remaining active password hash. The image also excludes the build host's generated pacman private key: first install initializes and populates a device-local pacman keyring before use. Sudo policy grants `triton` only the pacman command needed for `makepkg -si` and Paru install flows; it does not use `NOPASSWD: ALL`.
+The image has no shared password or generated SSH identity. The root and `triton` account password fields are locked and the builder rejects any remaining active password hash. The image also excludes the build host's generated pacman private key. First install initializes and populates a device-local pacman keyring before use. The `triton` account can use passwordless sudo for administration inside Arch, including package installation through makepkg and Paru.
 
 Android app-private files cannot carry Arch's numeric owners and setuid bits on host inodes. The extractor stores those attributes in a parallel `${rootfs}.tritonterm-metadata` host tree, outside the guest rootfs. USERLAND PRoot maps guest paths to these records for stat, permission, chown, and setuid behavior. Pacman never sees metadata filenames while enumerating `/var/lib/pacman/local`, and the metadata tree is not exposed as a guest path.
 
@@ -70,6 +70,6 @@ The image builder runs the existing acceptance checks before packaging:
 - Fish loads Starship and the regular login-shell PATH works.
 - The exact packaged Fish smoke runs under the `triton` login environment and fails native image construction if any required feature check reports a failure.
 - Native PRoot and pr-cli built from pinned source run that smoke using the app's `login archlinuxarm --user triton /usr/bin/fish -l -i -c ...` command and Android-style external ownership records.
-- Restricted sudo actually executes `sudo -n /usr/bin/pacman -Dk`; `sudo -n /usr/bin/id` must remain denied.
+- Passwordless sudo runs `sudo -n /usr/bin/pacman -Dk`, and `sudo -n /usr/bin/id -u` returns the guest root UID of 0.
 
 The user's earlier device results also confirmed TCP fakeroot with normal makepkg and Paru, installed elio through `paru -S elio`, and launched it interactively. Those results validate the compatibility approach, not yet this prebuilt image pipeline. A full fresh-image phone validation remains mandatory before calling the default experience complete.

@@ -426,7 +426,7 @@ class ArchDeveloperEnvironmentTest {
         assertTrue(smoke.contains("CHECK_FAILED sudo_pacman"))
         assertTrue(smoke.contains("sudo -n /usr/bin/pacman -Dk"))
         assertTrue(smoke.contains("CHECK_FAILED pacman_database"))
-        assertTrue(smoke.contains("CHECK_OK sudo_unrestricted_denied"))
+        assertTrue(smoke.contains("check_equals sudo_root_uid 0"))
         assertTrue(smoke.contains("CHECK_FAILED fish_abbreviation"))
         assertTrue(smoke.contains("CHECK_FAILED fish_starship_prompt"))
         assertTrue(smoke.contains("CHECK_OK fish_greeting_suppressed"))

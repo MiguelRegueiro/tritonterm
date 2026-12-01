@@ -165,12 +165,7 @@ if command -q sudo
         echo "CHECK_FAILED pacman_database exit=$status"
         set failures (math $failures + 1)
     end
-    if sudo -n /usr/bin/id -u >/dev/null 2>&1
-        echo CHECK_FAILED sudo_unrestricted unexpectedly_allowed
-        set failures (math $failures + 1)
-    else
-        echo CHECK_OK sudo_unrestricted_denied
-    end
+    check_equals sudo_root_uid 0 "$(sudo -n /usr/bin/id -u 2>/dev/null)"
 else
     echo CHECK_FAILED sudo_policy command_not_found
     set failures (math $failures + 1)
