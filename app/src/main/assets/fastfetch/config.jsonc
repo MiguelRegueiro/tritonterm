@@ -1,0 +1,63 @@
+{
+  "logo": {
+    "type": "file-raw",
+    "source": "/tmp/tritonterm-config/fastfetch/trident.ansi",
+    "position": "left",
+    "padding": { "right": 3 }
+  },
+  "display": {
+    "color": {
+      "output": "#d4d6e0"
+    }
+  },
+  "modules": [
+    {
+      "type": "command",
+      "key": "Device",
+      "keyColor": "#F5CE74",
+      "text": "cat /tmp/tritonterm-config/fastfetch/device"
+    },
+    {
+      "type": "command",
+      "key": "SoC",
+      "keyColor": "#F5CE74",
+      "text": "cat /tmp/tritonterm-config/fastfetch/soc"
+    },
+    { "type": "cpu", "keyColor": "#F5CE74" },
+    { "type": "memory", "key": "RAM", "keyColor": "#F5CE74" },
+    {
+      "type": "command",
+      "key": "Storage",
+      "keyColor": "#F5CE74",
+      "text": "sh /tmp/tritonterm-config/fastfetch/device-info.sh storage"
+    },
+    "break",
+    { "type": "os", "keyColor": "#EFAA67" },
+    {
+      "type": "command",
+      "key": "DE",
+      "keyColor": "#EFAA67",
+      "text": "cat /tmp/tritonterm-config/fastfetch/desktop-environment"
+    },
+    {
+      "type": "command",
+      "key": "Android kernel",
+      "keyColor": "#EFAA67",
+      "text": "sh /tmp/tritonterm-config/fastfetch/device-info.sh kernel"
+    },
+    "break",
+    { "type": "shell", "keyColor": "#DC9673" },
+    {
+      "type": "command",
+      "key": "Terminal",
+      "keyColor": "#DC9673",
+      "text": "cat /tmp/tritonterm-config/fastfetch/terminal"
+    },
+    {
+      "type": "command",
+      "key": "Phone uptime",
+      "keyColor": "#DC9673",
+      "text": "sh /tmp/tritonterm-config/fastfetch/device-info.sh uptime"
+    }
+  ]
+}

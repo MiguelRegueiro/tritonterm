@@ -230,13 +230,14 @@ chmod 0644 "$ROOTFS/etc/tritonterm/rootfs-release"
 printf '%s\n' 'v1' > "$ROOTFS/etc/tritonterm/proot-userland-metadata-v1"
 chmod 0644 "$ROOTFS/etc/tritonterm/proot-userland-metadata-v1"
 touch "$ROOTFS/root/.tritonterm-userland-profile-v1"
-chroot_guest /usr/bin/pacman -Qo /usr/bin/fakeroot /usr/bin/rustup /usr/bin/paru /usr/bin/elio /usr/bin/bat > "$OUTPUT_DIR/package-ownership-${VERSION}.txt"
+chroot_guest /usr/bin/pacman -Qo /usr/bin/fakeroot /usr/bin/rustup /usr/bin/paru /usr/bin/elio /usr/bin/bat /usr/bin/fastfetch > "$OUTPUT_DIR/package-ownership-${VERSION}.txt"
 chroot_guest /usr/bin/pacman -Q > "$OUTPUT_DIR/packages-${VERSION}.txt"
 report_line "installed_package_count=$(wc -l < "$OUTPUT_DIR/packages-${VERSION}.txt" | tr -d ' ')"
 run_image_contract fixed_account /bin/bash -lc '[[ "$(getent passwd triton | cut -d: -f3-4)" == "1000:1000" && "$(getent passwd triton | cut -d: -f6-7)" == "/home/triton:/usr/bin/fish" && "$(getent group 1000 | cut -d: -f1)" == triton && "$(stat -c %u:%g /home/triton)" == "1000:1000" && -z "$(getent passwd alarm || true)" ]]
 ! grep -qE "usermod[[:space:]]+--login|groupmod[[:space:]]+--new-name" /root/.tritonterm-setup/setup-arch-developer.sh'
 run_image_contract elio_package /usr/bin/su -l triton -s /usr/bin/fish -c 'test "$(elio --version)" = "elio 1.15.0" && test -x /usr/bin/elio && pacman -Q elio-bin'
 run_image_contract bat_package /usr/bin/su -l triton -s /usr/bin/fish -c 'test -x /usr/bin/bat && bat --version && pacman -Q bat'
+run_image_contract fastfetch_package /usr/bin/su -l triton -s /usr/bin/fish -c 'test -x /usr/bin/fastfetch && fastfetch --version && pacman -Q fastfetch'
 run_image_contract elio_theme_permissions /usr/bin/stat -c '%a %u:%g %n' /home/triton/.config/elio/theme.toml
 grep -qx '644 1000:1000 /home/triton/.config/elio/theme.toml' "$OUTPUT_DIR/contract-${VERSION}-elio_theme_permissions.txt" || fail 4 'elio theme must be owned by triton and readable'
 run_image_contract rustup_show /usr/bin/su -l triton -s /usr/bin/fish -c 'rustup show'

@@ -132,10 +132,10 @@ say 'Synchronizing and updating the fresh Arch rootfs before installing developm
 require_pacman_transaction 'pacman -Syu --needed --noconfirm' pacman -Syu --needed --noconfirm
 
 stage='development_packages'
-say 'Installing build tools, fish, Starship, bat, rustup, and passwordless sudo through pacman.'
+say 'Installing build tools, fish, Starship, bat, Fastfetch, rustup, and passwordless sudo through pacman.'
 require_pacman_transaction 'install developer packages' pacman -S --needed --noconfirm \
-    base-devel autoconf automake libtool curl ca-certificates git fish starship rustup sudo fakeroot strace hicolor-icon-theme bat
-for tool in gcc make autoreconf libtoolize curl sha256sum rustup fish starship sudo makepkg bsdtar strace bat; do
+    base-devel autoconf automake libtool curl ca-certificates git fish starship rustup sudo fakeroot strace hicolor-icon-theme bat fastfetch
+for tool in gcc make autoreconf libtoolize curl sha256sum rustup fish starship sudo makepkg bsdtar strace bat fastfetch; do
     command -v "$tool" >/dev/null || die 22 "required command is missing after package installation: ${tool}"
 done
 standalone_rust_packages="$(pacman -Qq | awk '$0 == "rust" || $0 == "cargo" || $0 == "rustfmt"')"
@@ -500,6 +500,7 @@ pacman -Qo /usr/bin/rustup
 pacman -Qo /usr/bin/paru
 pacman -Qo /usr/bin/elio
 pacman -Qo /usr/bin/bat
+pacman -Qo /usr/bin/fastfetch
 [[ "$(getent passwd "$TRITON_USER" | cut -d: -f7)" == /usr/bin/fish ]]
 [[ "$(readlink "$FAKEROOT_CURRENT")" == "$FAKEROOT_VERSION" ]]
 run_triton_fish "string match -q '${FAKEROOT_PREFIX}/bin/fakeroot' (command -v fakeroot)"

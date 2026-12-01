@@ -298,12 +298,21 @@ internal object ArchGuestEnvironment {
         mapOf("LANG" to LANG, "TZ" to timezoneId)
 }
 
-/** Give elio the same focus marker Kitty supplies, without advertising Kitty graphics support. */
-internal val ELIO_KITTY_KEYMAP_INIT = """
+private const val GUEST_CONFIG_CACHE = "tritonterm-config"
+
+internal val ARCH_FISH_INIT = """
+    # Fastfetch searches the user's config first, then the XDG config directories.
+    if test -r /tmp/$GUEST_CONFIG_CACHE/${FastfetchConfig.CONFIG_ASSET}
+        if not set -q XDG_CONFIG_DIRS[1]; or test -z "${'$'}XDG_CONFIG_DIRS"
+            set -g XDG_CONFIG_DIRS /etc/xdg
+        end
+        set -gx --path XDG_CONFIG_DIRS ${'$'}XDG_CONFIG_DIRS /tmp/$GUEST_CONFIG_CACHE
+    end
     # Use a user-owned npm prefix when no user configuration exists.
     if not set -q npm_config_prefix; and not set -q NPM_CONFIG_PREFIX; and not set -q npm_config_userconfig; and not set -q NPM_CONFIG_USERCONFIG; and not test -e "${'$'}HOME/.npmrc"
         printf '%s\n' 'prefix=${'$'}{HOME}/.local' >? "${'$'}HOME/.npmrc"
     end
+    # Supply the Kitty focus marker without advertising Kitty graphics support.
     if functions -q elio
         # Keep the elio Fish integration, including any directory change on exit.
         functions --copy elio __tritonterm_run_elio
@@ -388,6 +397,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 source.copyTo(destination)
             }
         }
+        FastfetchConfig.install(context, File(cache, GUEST_CONFIG_CACHE))
         if (performanceStatsEnabled()) {
             context.assets.open("measure-proot.py").use { source ->
                 File(cache, "tritonterm-measure-proot.py").outputStream().use { destination ->
@@ -468,7 +478,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 // unlike ProcessBuilder, it does not prepend cmd as argv[0].
                 arrayOf(
                     cli, "login", ArchLinuxArmBootstrap.DISTRO_ALIAS, "--user", loginUser,
-                    "/bin/sh", "-c", "umask 022; exec /usr/bin/fish -l --init-command \"${'$'}1\"", "tritonterm", ELIO_KITTY_KEYMAP_INIT
+                    "/bin/sh", "-c", "umask 022; exec /usr/bin/fish -l --init-command \"${'$'}1\"", "tritonterm", ARCH_FISH_INIT
                 ),
                 environment,
                 2000,

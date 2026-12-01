@@ -25,7 +25,7 @@ class ArchDeveloperEnvironmentTest {
             )
             val script = """
                 set -g fish_function_path "${'$'}HOME/fish/functions"
-                $ELIO_KITTY_KEYMAP_INIT
+                $ARCH_FISH_INIT
                 elio "${'$'}HOME" 'path with spaces'
                 printf 'exit=%s\ncwd=%s\n' "${'$'}status" "${'$'}PWD"
             """.trimIndent()
