@@ -462,7 +462,8 @@ bsdtar -xOf "$elio_package" .PKGINFO | grep -qx 'arch = aarch64' ||
     die 37 'the elio-bin package archive does not declare AArch64 architecture'
 require_pacman_transaction 'install pinned elio-bin package' pacman -U --noconfirm "$elio_package"
 pacman -Qo /usr/bin/elio
-run_triton_fish 'test "$(elio --version)" = "elio 1.15.0"'
+run_triton_fish 'command /usr/bin/elio shell install fish'
+run_triton_fish 'functions -q elio && test "$(elio --version)" = "elio 1.15.0"'
 run_triton_fish 'test -r "$HOME/.config/elio/theme.toml"'
 readelf -h /usr/bin/elio | grep -q 'Machine:.*AArch64' ||
     die 37 'the installed elio binary is not an AArch64 ELF executable'
