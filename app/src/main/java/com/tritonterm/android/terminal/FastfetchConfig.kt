@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.system.Os
 import com.tritonterm.android.BuildConfig
+import com.tritonterm.android.R
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
@@ -12,8 +13,6 @@ import org.json.JSONObject
 internal object FastfetchConfig {
     const val CONFIG_ASSET = "fastfetch/config.jsonc"
     private const val DEVICE_INFO_ASSET = "fastfetch/device-info.sh"
-    // Chafa symbols output from assets/branding/triton-trident.png at 16x12.
-    private const val LOGO_ASSET = "fastfetch/trident.ansi"
 
     fun install(context: Context, configRoot: File) {
         val directory = File(configRoot, "fastfetch")
@@ -45,10 +44,11 @@ internal object FastfetchConfig {
         values.forEach { (name, value) ->
             File(directory, name).writeText(if (value.isBlank()) "" else "$value\n")
         }
-        for (asset in listOf(DEVICE_INFO_ASSET, LOGO_ASSET)) {
-            context.assets.open(asset).use { source ->
-                File(configRoot, asset).outputStream().use { destination -> source.copyTo(destination) }
-            }
+        context.assets.open(DEVICE_INFO_ASSET).use { source ->
+            File(configRoot, DEVICE_INFO_ASSET).outputStream().use { destination -> source.copyTo(destination) }
+        }
+        context.resources.openRawResource(R.drawable.triton_trident).use { source ->
+            File(directory, "trident.png").outputStream().use { destination -> source.copyTo(destination) }
         }
         val config = context.assets.open(CONFIG_ASSET).bufferedReader().use { it.readText() }
         File(configRoot, CONFIG_ASSET).writeText(if (socName == null) config else formatCpu(config, socName))

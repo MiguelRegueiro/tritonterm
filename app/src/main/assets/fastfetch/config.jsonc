@@ -1,7 +1,9 @@
 {
   "logo": {
-    "type": "file-raw",
-    "source": "/tmp/tritonterm-config/fastfetch/trident.ansi",
+    "type": "kitty-direct",
+    "source": "/tmp/tritonterm-config/fastfetch/trident.png",
+    "width": 14,
+    "height": 12,
     "position": "left",
     "padding": { "right": 3 }
   },

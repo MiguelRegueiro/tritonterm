@@ -33,7 +33,14 @@ case "$1" in
         export LC_ALL=C
         df -B1 --output=used,size -- "$HOME" |
             awk 'NR == 2 && $2 > 0 {
-                printf "%.2f GiB / %.2f GiB (%.0f%%)\n", $1 / 1073741824, $2 / 1073741824, $1 * 100 / $2
+                percent = $1 * 100 / $2
+                if (ENVIRON["NO_COLOR"] == "" && ENVIRON["TERM"] != "dumb") {
+                    # Match the built-in RAM module thresholds and percentage colors.
+                    color = percent <= 50 ? 92 : percent <= 80 ? 93 : 91
+                    start = sprintf("\033[%dm", color)
+                    reset = "\033[39m"
+                }
+                printf "%.2f GiB / %.2f GiB (%s%.0f%%%s)\n", $1 / 1073741824, $2 / 1073741824, start, percent, reset
             }'
         ;;
     *) exit 1 ;;
