@@ -299,19 +299,25 @@ internal object ArchGuestEnvironment {
 }
 
 /** Give elio the same focus marker Kitty supplies, without advertising Kitty graphics support. */
-private val ELIO_KITTY_KEYMAP_INIT = """
+internal val ELIO_KITTY_KEYMAP_INIT = """
     # Use a user-owned npm prefix when no user configuration exists.
     if not set -q npm_config_prefix; and not set -q NPM_CONFIG_PREFIX; and not set -q npm_config_userconfig; and not set -q NPM_CONFIG_USERCONFIG; and not test -e "${'$'}HOME/.npmrc"
         printf '%s\n' 'prefix=${'$'}{HOME}/.local' >? "${'$'}HOME/.npmrc"
     end
-    if not functions -q elio; and not test -e ${'$'}HOME/.config/fish/functions/elio.fish
-        function elio --description 'TritonTerm Kitty-compatible elio key maps'
-            printf '\e]1337;SetUserVar=elio=MQ==\a'
+    if functions -q elio
+        # Keep the elio Fish integration, including any directory change on exit.
+        functions --copy elio __tritonterm_run_elio
+    else
+        function __tritonterm_run_elio
             command /usr/bin/elio ${'$'}argv
-            set -l elio_status ${'$'}status
-            printf '\e]1337;SetUserVar=elio\a'
-            return ${'$'}elio_status
         end
+    end
+    function elio --description 'TritonTerm Kitty-compatible elio key maps'
+        printf '\e]1337;SetUserVar=elio=MQ==\a'
+        __tritonterm_run_elio ${'$'}argv
+        set -l elio_status ${'$'}status
+        printf '\e]1337;SetUserVar=elio\a'
+        return ${'$'}elio_status
     end
     if status is-interactive; and test -r /tmp/tritonterm-async-prompt.fish
         source /tmp/tritonterm-async-prompt.fish

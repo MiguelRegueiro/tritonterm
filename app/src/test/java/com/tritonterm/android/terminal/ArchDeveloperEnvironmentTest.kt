@@ -10,6 +10,47 @@ import org.junit.Test
 
 class ArchDeveloperEnvironmentTest {
     @Test
+    fun elioFocusMarkerWrapsAnExistingFishIntegration() {
+        val home = Files.createTempDirectory("tritonterm-elio-test").toFile()
+        try {
+            val functions = File(home, "fish/functions").apply { mkdirs() }
+            File(functions, "elio.fish").writeText(
+                """
+                function elio
+                    cd "${'$'}argv[1]"; or return
+                    printf '<%s>\n' "${'$'}argv[2]"
+                    return 17
+                end
+                """.trimIndent()
+            )
+            val script = """
+                set -g fish_function_path "${'$'}HOME/fish/functions"
+                $ELIO_KITTY_KEYMAP_INIT
+                elio "${'$'}HOME" 'path with spaces'
+                printf 'exit=%s\ncwd=%s\n' "${'$'}status" "${'$'}PWD"
+            """.trimIndent()
+            val process = ProcessBuilder("fish", "--no-config", "-c", script)
+                .directory(home.parentFile)
+                .redirectErrorStream(true)
+                .apply {
+                    environment()["HOME"] = home.absolutePath
+                    environment()["XDG_CONFIG_HOME"] = home.absolutePath
+                    environment()["npm_config_prefix"] = home.absolutePath
+                }
+                .start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            assertEquals(0, process.waitFor())
+            assertEquals(
+                "\u001b]1337;SetUserVar=elio=MQ==\u0007<path with spaces>\n" +
+                    "\u001b]1337;SetUserVar=elio\u0007exit=17\ncwd=${home.absolutePath}\n",
+                output
+            )
+        } finally {
+            home.deleteRecursively()
+        }
+    }
+
+    @Test
     fun pendingPromptThemeMatchesTheRootfsStarshipConfiguration() {
         assertEquals(
             File("../scripts/arch-image/starship.toml").readText(),
