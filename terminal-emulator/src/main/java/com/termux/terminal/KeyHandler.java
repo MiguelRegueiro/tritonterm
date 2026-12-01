@@ -218,6 +218,7 @@ public final class KeyHandler {
                 return "\033[34~"; // Pause/Break
 
             case KEYCODE_ESCAPE:
+                return (keyMode & KEYMOD_ALT) == 0 ? "\033" : "\033\033";
             case KEYCODE_BACK:
                 return "\033";
 
@@ -227,13 +228,15 @@ public final class KeyHandler {
                 return transformForModifiers("\033[3", keyMode, '~');
 
             case KEYCODE_PAGE_UP:
-                return "\033[5~";
+                return transformForModifiers("\033[5", keyMode, '~');
             case KEYCODE_PAGE_DOWN:
-                return "\033[6~";
+                return transformForModifiers("\033[6", keyMode, '~');
             case KEYCODE_DEL:
-                String prefix = ((keyMode & KEYMOD_ALT) == 0) ? "" : "\033";
-                // Just do what xterm and gnome-terminal does:
-                return prefix + (((keyMode & KEYMOD_CTRL) == 0) ? "\u007F" : "\u0008");
+                if ((keyMode & KEYMOD_CTRL) != 0) {
+                    // Keep Ctrl+Backspace distinct from Ctrl+H.
+                    return transformForModifiers("\033[127", keyMode, 'u');
+                }
+                return (keyMode & KEYMOD_ALT) == 0 ? "\u007F" : "\033\u007F";
             case KEYCODE_NUM_LOCK:
                 if (keypadApplication) {
                     return "\033OP";
@@ -243,15 +246,16 @@ public final class KeyHandler {
             case KEYCODE_SPACE:
                 // If ctrl is not down, return null so that it goes through normal input processing (which may e.g. cause a
                 // combining accent to be written):
-                return ((keyMode & KEYMOD_CTRL) == 0) ? null : "\0";
+                return ((keyMode & KEYMOD_CTRL) == 0) ? null : ((keyMode & KEYMOD_ALT) == 0 ? "\0" : "\033\0");
             case KEYCODE_TAB:
-                // This is back-tab when shifted:
-                return (keyMode & KEYMOD_SHIFT) == 0 ? "\011" : "\033[Z";
+                if (keyMode == 0) return "\t";
+                if (keyMode == KEYMOD_SHIFT) return "\033[Z";
+                return transformForModifiers("\033[9", keyMode, 'u');
             case KEYCODE_ENTER:
-                return ((keyMode & KEYMOD_ALT) == 0) ? "\r" : "\033\r";
+                return getEnterCode(keyMode, "\r");
 
             case KEYCODE_NUMPAD_ENTER:
-                return keypadApplication ? transformForModifiers("\033O", keyMode, 'M') : "\n";
+                return getEnterCode(keyMode, keypadApplication ? "\033OM" : "\n");
             case KEYCODE_NUMPAD_MULTIPLY:
                 return keypadApplication ? transformForModifiers("\033O", keyMode, 'j') : "*";
             case KEYCODE_NUMPAD_ADD:
@@ -295,7 +299,7 @@ public final class KeyHandler {
                     return keypadApplication ? transformForModifiers("\033O", keyMode, 's') : "3";
                 } else {
                     // PGDN
-                    return "\033[6~";
+                    return transformForModifiers("\033[6", keyMode, '~');
                 }
             case KEYCODE_NUMPAD_4:
                 if (numLockOn) {
@@ -332,13 +336,34 @@ public final class KeyHandler {
                     return keypadApplication ? transformForModifiers("\033O", keyMode, 'y') : "9";
                 } else {
                     // PGUP
-                    return "\033[5~";
+                    return transformForModifiers("\033[5", keyMode, '~');
                 }
             case KEYCODE_NUMPAD_EQUALS:
                 return keypadApplication ? transformForModifiers("\033O", keyMode, 'X') : "=";
         }
 
         return null;
+    }
+
+    private static String getEnterCode(int keyMode, String unmodifiedCode) {
+        if (keyMode == 0) return unmodifiedCode;
+        if (keyMode == KEYMOD_ALT) return "\033\r";
+        return transformForModifiers("\033[13", keyMode, 'u');
+    }
+
+    public static int getControlCodePoint(int codePoint) {
+        if (codePoint >= 'a' && codePoint <= 'z') return codePoint - 'a' + 1;
+        if (codePoint >= 'A' && codePoint <= 'Z') return codePoint - 'A' + 1;
+        switch (codePoint) {
+            case ' ': case '2': case '@': return 0;
+            case '[': case '3': return 27;
+            case '\\': case '4': return 28;
+            case ']': case '5': return 29;
+            case '^': case '6': return 30;
+            case '_': case '/': case '7': return 31;
+            case '8': case '?': return 127;
+            default: return codePoint;
+        }
     }
 
     private static String transformForModifiers(String start, int keymod, char lastChar) {

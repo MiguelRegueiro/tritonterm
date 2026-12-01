@@ -397,15 +397,36 @@ public final class TerminalView extends View {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
                     mClient.logInfo(LOG_TAG, "IME: deleteSurroundingText(" + leftLength + ", " + rightLength + ")");
                 }
-                // The stock Samsung keyboard with 'Auto check spelling' enabled sends leftLength > 1.
+                sendBackspaces(leftLength);
+                return super.deleteSurroundingText(leftLength, rightLength);
+            }
+
+            @Override
+            public boolean deleteSurroundingTextInCodePoints(int leftLength, int rightLength) {
+                sendBackspaces(leftLength);
+                return super.deleteSurroundingTextInCodePoints(leftLength, rightLength);
+            }
+
+            private void sendBackspaces(int leftLength) {
+                if (leftLength <= 0 || mEmulator == null) return;
+                int modifiers = getClientKeyModifiers();
+                if ((modifiers & KeyHandler.KEYMOD_CTRL) != 0) {
+                    // Treat a modified IME deletion as one keypress, even when it requests several characters.
+                    stopTextSelectionMode();
+                    handleKeyCode(KeyEvent.KEYCODE_DEL, modifiers);
+                    return;
+                }
                 KeyEvent deleteKey = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL);
                 for (int i = 0; i < leftLength; i++) sendKeyEvent(deleteKey);
-                return super.deleteSurroundingText(leftLength, rightLength);
             }
 
             void sendTextToTerminal(CharSequence text) {
                 stopTextSelectionMode();
                 final int textLengthInChars = text.length();
+                if (textLengthInChars == 1 && (text.charAt(0) == '\n' || text.charAt(0) == '\r')) {
+                    if (mEmulator != null) handleKeyCode(KeyEvent.KEYCODE_ENTER, getClientKeyModifiers());
+                    return;
+                }
                 for (int i = 0; i < textLengthInChars; i++) {
                     char firstChar = text.charAt(i);
                     int codePoint;
@@ -424,38 +445,8 @@ public final class TerminalView extends View {
                     if (mClient.readShiftKey())
                         codePoint = Character.toUpperCase(codePoint);
 
-                    boolean ctrlHeld = false;
-                    if (codePoint <= 31 && codePoint != 27) {
-                        if (codePoint == '\n') {
-                            // The AOSP keyboard and descendants seems to send \n as text when the enter key is pressed,
-                            // instead of a key event like most other keyboard apps. A terminal expects \r for the enter
-                            // key (although when icrnl is enabled this doesn't make a difference - run 'stty -icrnl' to
-                            // check the behaviour).
-                            codePoint = '\r';
-                        }
-
-                        // E.g. penti keyboard for ctrl input.
-                        ctrlHeld = true;
-                        switch (codePoint) {
-                            case 31:
-                                codePoint = '_';
-                                break;
-                            case 30:
-                                codePoint = '^';
-                                break;
-                            case 29:
-                                codePoint = ']';
-                                break;
-                            case 28:
-                                codePoint = '\\';
-                                break;
-                            default:
-                                codePoint += 96;
-                                break;
-                        }
-                    }
-
-                    inputCodePoint(codePoint, ctrlHeld, false);
+                    // Some IMEs commit control bytes directly. Keep those bytes and normalize LF as Enter.
+                    inputCodePoint(codePoint == '\n' ? '\r' : codePoint, false, false);
                 }
             }
 
@@ -836,9 +827,10 @@ public final class TerminalView extends View {
 
         final int metaState = event.getMetaState();
         final boolean controlDown = event.isCtrlPressed() || mClient.readControlKey();
-        final boolean leftAltDown = (metaState & KeyEvent.META_ALT_LEFT_ON) != 0 || mClient.readAltKey();
-        final boolean shiftDown = event.isShiftPressed() || mClient.readShiftKey();
         final boolean rightAltDownFromEvent = (metaState & KeyEvent.META_ALT_RIGHT_ON) != 0;
+        final boolean leftAltDown = (metaState & KeyEvent.META_ALT_LEFT_ON) != 0
+            || (event.isAltPressed() && !rightAltDownFromEvent) || mClient.readAltKey();
+        final boolean shiftDown = event.isShiftPressed() || mClient.readShiftKey();
 
         int keyMod = 0;
         if (controlDown) keyMod |= KeyHandler.KEYMOD_CTRL;
@@ -911,29 +903,7 @@ public final class TerminalView extends View {
         if (codePoint >= 0) scrollToBottom();
         if (mClient.onCodePoint(codePoint, controlDown, mTermSession)) return;
 
-        if (controlDown) {
-            if (codePoint >= 'a' && codePoint <= 'z') {
-                codePoint = codePoint - 'a' + 1;
-            } else if (codePoint >= 'A' && codePoint <= 'Z') {
-                codePoint = codePoint - 'A' + 1;
-            } else if (codePoint == ' ' || codePoint == '2') {
-                codePoint = 0;
-            } else if (codePoint == '[' || codePoint == '3') {
-                codePoint = 27; // ^[ (Esc)
-            } else if (codePoint == '\\' || codePoint == '4') {
-                codePoint = 28;
-            } else if (codePoint == ']' || codePoint == '5') {
-                codePoint = 29;
-            } else if (codePoint == '^' || codePoint == '6') {
-                codePoint = 30; // control-^
-            } else if (codePoint == '_' || codePoint == '7' || codePoint == '/') {
-                // "Ctrl-/ sends 0x1f which is equivalent of Ctrl-_ since the days of VT102"
-                // - http://apple.stackexchange.com/questions/24261/how-do-i-send-c-that-is-control-slash-to-the-terminal
-                codePoint = 31;
-            } else if (codePoint == '8') {
-                codePoint = 127; // DEL
-            }
-        }
+        if (controlDown) codePoint = KeyHandler.getControlCodePoint(codePoint);
 
         if (codePoint > -1) {
             // Work around bluetooth keyboards sending funny unicode characters instead
@@ -954,6 +924,14 @@ public final class TerminalView extends View {
             // If left alt, send escape before the code point to make e.g. Alt+B and Alt+F work in readline:
             mTermSession.writeCodePoint(altDown, codePoint);
         }
+    }
+
+    private int getClientKeyModifiers() {
+        int modifiers = 0;
+        if (mClient.readControlKey()) modifiers |= KeyHandler.KEYMOD_CTRL;
+        if (mClient.readAltKey()) modifiers |= KeyHandler.KEYMOD_ALT;
+        if (mClient.readShiftKey()) modifiers |= KeyHandler.KEYMOD_SHIFT;
+        return modifiers;
     }
 
     /** Input the specified keyCode if applicable and return if the input was consumed. */

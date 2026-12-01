@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed Ctrl shortcuts on the built-in, Android, and physical keyboards. In Fish, Ctrl+Left/Right moves by word, and Ctrl+Backspace and Ctrl+Delete delete by word. Ctrl modifiers now reach terminal programs on navigation keys and Tab, and Ctrl+letter shortcuts work on physical keyboards.
+- Fixed Shift+Enter and Alt+Enter to insert a newline in the Fish prompt without running the command.
 - Running Arch shells now pick up DNS changes when switching networks or connecting to or disconnecting from a VPN, with either runtime.
 - Fixed **Copy all** using stale terminal text. The action is now available directly in the selection toolbar and copies the current screen and retained scrollback from the active session.
 - Fixed the config editor scrolling the caret out of view when the Android keyboard opens.

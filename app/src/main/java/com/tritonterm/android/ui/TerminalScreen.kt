@@ -96,6 +96,7 @@ import com.tritonterm.android.terminal.TerminalSetupStage
 import com.tritonterm.android.terminal.TerminalCallbacks
 import com.tritonterm.android.terminal.TerminalClipboardSupport
 import com.tritonterm.android.config.TerminalKeyAction
+import com.termux.terminal.KeyHandler
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalTrace
 import com.termux.view.TerminalView
@@ -130,6 +131,7 @@ internal fun TerminalScreen() {
     var installElapsedSeconds by remember(context) { mutableLongStateOf(0L) }
     var session by remember(terminalController) { mutableStateOf<TerminalSession?>(null) }
     val currentTerminalSession = rememberUpdatedState(session)
+    val heldKeyboardModifiers = remember { mutableIntStateOf(0) }
     var terminalProcessFinished by remember(terminalController) { mutableStateOf(false) }
     val setupScope = androidx.compose.runtime.rememberCoroutineScope()
     val sessionClient = terminalController.client
@@ -472,16 +474,20 @@ internal fun TerminalScreen() {
                         setTextSize(terminalFontSize)
                         setTypeface(config.typeface(context))
                         setSpecialTypefaces(config.boxDrawingTypeface(context), config.nerdTypeface(context))
-                        setTerminalViewClient(TerminalCallbacks(currentSession, zoomTerminal))
+                        setTerminalViewClient(TerminalCallbacks(zoomTerminal) { heldKeyboardModifiers.intValue })
                         setOnKeyListener { _, keyCode, event ->
                             if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
                                 false
                             } else {
                                 val keyName = TerminalClipboardSupport.keyName(keyCode)
                                 val activeUserVariables = currentTerminalSession.value?.emulator?.userVariables.orEmpty()
+                                val held = heldKeyboardModifiers.intValue
+                                val ctrl = event.isCtrlPressed || held and KeyHandler.KEYMOD_CTRL != 0
+                                val shift = event.isShiftPressed || held and KeyHandler.KEYMOD_SHIFT != 0
+                                val alt = event.isAltPressed || held and KeyHandler.KEYMOD_ALT != 0
                                 val action = keyName?.let { name ->
                                     currentTerminalKeyBindings.value.lastOrNull {
-                                        it.matches(name, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed, activeUserVariables)
+                                        it.matches(name, ctrl, shift, alt, activeUserVariables)
                                     }?.action
                                 }
                                 when (action) {
@@ -785,6 +791,8 @@ internal fun TerminalScreen() {
                 onPaste = { sessionClient.pasteFromClipboard(session) },
                 keyBindings = terminalKeyBindings,
                 activeUserVariables = { currentTerminalSession.value?.emulator?.userVariables.orEmpty() },
+                heldModifiers = heldKeyboardModifiers,
+                cursorKeysApplication = { currentTerminalSession.value?.emulator?.isCursorKeysApplicationMode == true },
                 // Keep the Termux-style extra-key strip above Android's IME;
                 // only the full custom keyboard is exclusive to built-in mode.
                 compact = useSystemKeyboard,

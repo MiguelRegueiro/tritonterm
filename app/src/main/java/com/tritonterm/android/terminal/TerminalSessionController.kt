@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.system.Os
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.termux.terminal.KeyHandler
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.terminal.TerminalEmulator
@@ -756,8 +757,8 @@ internal class TritonSessionClient(private val context: Context) : TerminalSessi
 }
 
 internal class TerminalCallbacks(
-    private val session: TerminalSession,
-    private val zoom: (Boolean) -> Unit
+    private val zoom: (Boolean) -> Unit,
+    private val heldModifiers: () -> Int
 ) : TerminalViewClient {
     private var lastZoomAtMillis = 0L
     private val zoomRepeatIntervalMillis = 100L
@@ -770,7 +771,7 @@ internal class TerminalCallbacks(
     override fun isTerminalViewSelected() = true
     override fun copyModeChanged(copyMode: Boolean) = Unit
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
-        if (e.isCtrlPressed) {
+        if (e.isCtrlPressed || readControlKey()) {
             when (keyCode) {
                 KeyEvent.KEYCODE_MINUS -> {
                     applyZoomRepeat(e, false)
@@ -794,14 +795,11 @@ internal class TerminalCallbacks(
     }
     override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
     override fun onLongPress(event: MotionEvent) = false
-    override fun readControlKey() = false
-    override fun readAltKey() = false
-    override fun readShiftKey() = false
+    override fun readControlKey() = heldModifiers() and KeyHandler.KEYMOD_CTRL != 0
+    override fun readAltKey() = heldModifiers() and KeyHandler.KEYMOD_ALT != 0
+    override fun readShiftKey() = heldModifiers() and KeyHandler.KEYMOD_SHIFT != 0
     override fun readFnKey() = false
-    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
-        session.writeCodePoint(ctrlDown, codePoint)
-        return true
-    }
+    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession) = false
     override fun onEmulatorSet() = Unit
     override fun logError(tag: String, message: String) = Unit
     override fun logWarn(tag: String, message: String) = Unit

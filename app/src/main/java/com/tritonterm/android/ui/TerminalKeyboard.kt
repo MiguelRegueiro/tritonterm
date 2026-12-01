@@ -1,6 +1,7 @@
 package com.tritonterm.android.ui
 
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.tritonterm.android.config.TerminalKeyBinding
 import com.tritonterm.android.config.TerminalKeyAction
 import com.tritonterm.android.terminal.TerminalClipboardSupport
+import com.termux.terminal.KeyHandler
 import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class KeyKind { Text, Escape, Tab, Enter, Backspace, Delete, Arrow, Modifier, Caps, Shift, Layer }
@@ -44,7 +48,8 @@ private data class TerminalKey(
     val kind: KeyKind = KeyKind.Text,
     val value: String = label,
     val weight: Float = 1f,
-    val modeExclusive: Boolean = false
+    val modeExclusive: Boolean = false,
+    val navigationKeyCode: Int = KeyEvent.KEYCODE_UNKNOWN
 )
 
 private val KeyboardKeySpacing = 4.dp
@@ -61,29 +66,40 @@ internal fun TerminalKeyboard(
     onPaste: () -> Unit,
     keyBindings: List<TerminalKeyBinding>,
     activeUserVariables: () -> Set<String>,
+    heldModifiers: MutableIntState,
+    cursorKeysApplication: () -> Boolean,
     compact: Boolean,
     landscapeLayout: Boolean = false
 ) {
     var layer by remember { mutableStateOf(false) }
-    var ctrl by remember { mutableStateOf(false) }
-    var alt by remember { mutableStateOf(false) }
-    var shift by remember { mutableStateOf(false) }
     var caps by remember { mutableStateOf(false) }
+    val ctrl = heldModifiers.intValue and KeyHandler.KEYMOD_CTRL != 0
+    val alt = heldModifiers.intValue and KeyHandler.KEYMOD_ALT != 0
+    val shift = heldModifiers.intValue and KeyHandler.KEYMOD_SHIFT != 0
+
+    DisposableEffect(heldModifiers) {
+        onDispose { heldModifiers.intValue = 0 }
+    }
 
     fun setHeld(key: TerminalKey, down: Boolean) {
-        when (key.value) {
-            "ctrl" -> ctrl = down
-            "alt" -> alt = down
+        val flag = when {
+            key.kind == KeyKind.Shift -> KeyHandler.KEYMOD_SHIFT
+            key.value == "ctrl" -> KeyHandler.KEYMOD_CTRL
+            key.value == "alt" -> KeyHandler.KEYMOD_ALT
+            else -> return
         }
-        if (key.kind == KeyKind.Shift) shift = down
+        val current = heldModifiers.intValue
+        heldModifiers.intValue = if (down) current or flag else current and flag.inv()
     }
 
     val utility = listOf(
         TerminalKey("Esc", KeyKind.Escape), TerminalKey("↹", KeyKind.Tab),
         TerminalKey("Caps", KeyKind.Caps),
         TerminalKey(if (layer) "ABC" else "?123", KeyKind.Layer, weight = 1.15f, modeExclusive = layer),
-        TerminalKey("←", KeyKind.Arrow, "\u001b[D"), TerminalKey("↑", KeyKind.Arrow, "\u001b[A"),
-        TerminalKey("↓", KeyKind.Arrow, "\u001b[B"), TerminalKey("→", KeyKind.Arrow, "\u001b[C")
+        TerminalKey("←", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_DPAD_LEFT),
+        TerminalKey("↑", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_DPAD_UP),
+        TerminalKey("↓", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_DPAD_DOWN),
+        TerminalKey("→", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_DPAD_RIGHT)
     )
     val commonKeys = listOf(
         TerminalKey("/"), TerminalKey("?"), TerminalKey(":"), TerminalKey(";"),
@@ -102,11 +118,11 @@ internal fun TerminalKeyboard(
         listOf("!", "%", "^", "&", "*", "(", ")", "=", "[", "]").map { TerminalKey(it, modeExclusive = true) },
         listOf("{", "}", "\\", "|", "<", ">", "\$", "`", "'", "\"").map { TerminalKey(it, modeExclusive = true) },
         listOf(
-            TerminalKey("Home", KeyKind.Arrow, "\u001b[H", 1.05f, modeExclusive = true),
-            TerminalKey("End", KeyKind.Arrow, "\u001b[F", 1.05f, modeExclusive = true),
-            TerminalKey("PgUp", KeyKind.Arrow, "\u001b[5~", 1.05f, modeExclusive = true),
-            TerminalKey("PgDn", KeyKind.Arrow, "\u001b[6~", 1.05f, modeExclusive = true),
-            TerminalKey("Ins", KeyKind.Arrow, "\u001b[2~", 0.95f, modeExclusive = true),
+            TerminalKey("Home", KeyKind.Arrow, weight = 1.05f, modeExclusive = true, navigationKeyCode = KeyEvent.KEYCODE_MOVE_HOME),
+            TerminalKey("End", KeyKind.Arrow, weight = 1.05f, modeExclusive = true, navigationKeyCode = KeyEvent.KEYCODE_MOVE_END),
+            TerminalKey("PgUp", KeyKind.Arrow, weight = 1.05f, modeExclusive = true, navigationKeyCode = KeyEvent.KEYCODE_PAGE_UP),
+            TerminalKey("PgDn", KeyKind.Arrow, weight = 1.05f, modeExclusive = true, navigationKeyCode = KeyEvent.KEYCODE_PAGE_DOWN),
+            TerminalKey("Ins", KeyKind.Arrow, weight = 0.95f, modeExclusive = true, navigationKeyCode = KeyEvent.KEYCODE_INSERT),
             TerminalKey("¡", weight = 0.95f, modeExclusive = true),
             TerminalKey("¿", weight = 0.95f, modeExclusive = true)
         ) +
@@ -123,8 +139,8 @@ internal fun TerminalKeyboard(
     val compactNavigationKeys = listOf(
         utility[0], // Esc
         utility[1], // Tab
-        TerminalKey("Home", KeyKind.Arrow, "\u001b[H"),
-        TerminalKey("End", KeyKind.Arrow, "\u001b[F"),
+        TerminalKey("Home", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_MOVE_HOME),
+        TerminalKey("End", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_MOVE_END),
         utility[4], // Left
         utility[5], // Up
         utility[6], // Down
@@ -133,8 +149,9 @@ internal fun TerminalKeyboard(
     val compactShellKeys = listOf(
         modifiers[0].copy(weight = 1f), // Ctrl, same width as Esc and Tab.
         modifiers[1].copy(weight = 1f), // Alt, same width as Esc and Tab.
-        TerminalKey("PgUp", KeyKind.Arrow, "\u001b[5~"),
-        TerminalKey("PgDn", KeyKind.Arrow, "\u001b[6~"),
+        TerminalKey("⇧", KeyKind.Shift),
+        TerminalKey("PgUp", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_PAGE_UP),
+        TerminalKey("PgDn", KeyKind.Arrow, navigationKeyCode = KeyEvent.KEYCODE_PAGE_DOWN),
         TerminalKey("~"),
         TerminalKey("/"),
         TerminalKey("-"),
@@ -147,19 +164,11 @@ internal fun TerminalKeyboard(
             KeyKind.Caps -> caps = !caps
             KeyKind.Shift, KeyKind.Modifier -> Unit
             else -> {
-                if (ctrl && key.kind == KeyKind.Backspace) {
-                    onInput("\u0017") // Ctrl+W: erase the previous word in common shells.
-                    return
-                }
-                val text = when (key.kind) {
-                    KeyKind.Escape -> "\u001b"
-                    KeyKind.Tab -> "\t"
-                    KeyKind.Enter -> "\r"
-                    KeyKind.Backspace -> "\u007f"
-                    KeyKind.Delete -> "\u001b[3~"
-                    KeyKind.Arrow -> key.value
-                    else -> key.value
-                }
+                val modifiers = heldModifiers.intValue
+                val ctrl = modifiers and KeyHandler.KEYMOD_CTRL != 0
+                val alt = modifiers and KeyHandler.KEYMOD_ALT != 0
+                val shift = modifiers and KeyHandler.KEYMOD_SHIFT != 0
+                val text = key.value
                 if (ctrl && key.kind == KeyKind.Text && text in setOf("-", "+", "=")) {
                     onZoom(text != "-")
                     return
@@ -169,9 +178,17 @@ internal fun TerminalKeyboard(
                 } else if (key.kind == KeyKind.Text && shift) {
                     shiftedSymbol(text)
                 } else text
+                val keyCode = when (key.kind) {
+                    KeyKind.Escape -> KeyEvent.KEYCODE_ESCAPE
+                    KeyKind.Tab -> KeyEvent.KEYCODE_TAB
+                    KeyKind.Enter -> KeyEvent.KEYCODE_ENTER
+                    KeyKind.Backspace -> KeyEvent.KEYCODE_DEL
+                    KeyKind.Delete -> KeyEvent.KEYCODE_FORWARD_DEL
+                    KeyKind.Arrow -> key.navigationKeyCode
+                    else -> KeyEvent.KEYCODE_UNKNOWN
+                }
                 val mappedKeyName = when {
-                    key.kind == KeyKind.Escape -> "esc"
-                    key.kind == KeyKind.Tab -> "tab"
+                    keyCode != KeyEvent.KEYCODE_UNKNOWN -> TerminalClipboardSupport.keyName(keyCode)
                     key.kind == KeyKind.Text && adjusted.length == 1 -> TerminalClipboardSupport.keyName(adjusted[0])
                     else -> null
                 }
@@ -191,8 +208,13 @@ internal fun TerminalKeyboard(
                         null -> Unit
                     }
                 }
-                val sequence = if (ctrl && adjusted.length == 1 && adjusted[0].code < 128) {
-                    (adjusted[0].uppercaseChar().code and 0x1f).toChar().toString()
+                val specialKey = KeyHandler.getCode(keyCode, modifiers, cursorKeysApplication(), false)
+                if (specialKey != null) {
+                    onInput(specialKey)
+                    return
+                }
+                val sequence = if (ctrl && adjusted.length == 1) {
+                    KeyHandler.getControlCodePoint(adjusted[0].code).toChar().toString()
                 } else adjusted
                 onInput((if (alt) "\u001b" else "") + sequence)
             }
@@ -225,7 +247,11 @@ internal fun TerminalKeyboard(
                     38.dp,
                     onClick = ::emit,
                     onHoldChanged = ::setHeld,
-                    active = buildSet { if (ctrl) add("Ctrl"); if (alt) add("Alt") }
+                    active = buildSet {
+                        if (ctrl) add("Ctrl")
+                        if (alt) add("Alt")
+                        if (shift) add("⇧")
+                    }
                 )
             } else {
                 KeyRow(utility, utilityRowHeight, onClick = ::emit, onHoldChanged = ::setHeld, active = setOfNotNull(if (caps) "Caps" else null))
