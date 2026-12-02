@@ -1,6 +1,6 @@
 <h1 align="left"><img src="assets/branding/triton-trident.png" height="48" alt="TritonTerm trident" align="absmiddle" />&nbsp; TritonTerm</h1>
 
-A mobile terminal for Android, with a touch keyboard and a private Arch Linux ARM development environment.
+Batteries-included terminal for Android.
 
 [Download the latest APK](https://github.com/MiguelRegueiro/tritonterm/releases/latest/download/tritonterm.apk) · [Changelog](CHANGELOG.md) · [Documentation](docs/installation.md)
 
