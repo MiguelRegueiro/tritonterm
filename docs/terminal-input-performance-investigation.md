@@ -127,7 +127,7 @@ paths, ownership records or file-existence results:
   rediscover the error. SIGSYS and synthesized exits retain their fallback,
   as do permission and unsupported-syscall errors.
 
-`scripts/benchmark-proot-cargo.py` generates 280 path dependencies with 39 build
+`tests/proot/benchmark-proot-cargo.py` generates 280 path dependencies with 39 build
 scripts in the guest rootfs, seeds guest ownership metadata, and compares
 runtime binaries in alternating order. Its default guest UID/GID differ from
 the host. `--memory-fallback` installs a host-only seccomp filter denying

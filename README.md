@@ -20,20 +20,20 @@ The Arch environment is stored in app-private data. App updates preserve it. Uni
 
 See the [changelog](CHANGELOG.md) for what changed in each release.
 
-## Build
+## Build Testing APK
 
 **Requirements**
 
-- Android SDK Platform 36
+- Android SDK Platform 36 and Build Tools
 - JDK 17
-- Bash and `unzip`
-- `curl` when the script needs to download Gradle
+- `flock` and `unzip`
+- `curl` if Gradle needs to be downloaded
 
 ```sh
-./scripts/build-apk.sh
+./scripts/build-testing-apk.sh
 ```
 
-The script runs the unit tests and writes the debug APK to `dist/tritonterm-debug.apk`.
+The script runs the unit tests and writes `dist/tritonterm-testing-<version>.apk`. TritonTerm Testing installs alongside the official app with its own Arch environment.
 
 ## License
 

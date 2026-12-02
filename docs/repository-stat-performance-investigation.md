@@ -64,7 +64,7 @@ treated as errors. A 512-file, three-pass comparison reduced component probes
 from 3,074 to 2 while asserting all ownership, mode, size and type results.
 
 ```sh
-python3 -B scripts/test-chroot-ng-stat-path.py \
+python3 -B tests/chroot-ng/test-chroot-ng-stat-path.py \
   --guest-cc /path/to/aarch64-linux-gcc \
   --baseline-runtime /path/to/exp36-libchroot-ng.so
 ```

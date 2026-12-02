@@ -103,7 +103,7 @@ and scheduling-sensitive pipe-poll counts are not phone speedup estimates.
 
 ## Tests and phone comparison
 
-`scripts/test-chroot-ng-image-cache.py` checks warm hits, command-scoped off,
+`tests/chroot-ng/test-chroot-ng-image-cache.py` checks warm hits, command-scoped off,
 matching rewrite/output, in-place same-size overwrite with restored mtime,
 atomic replacement, actual inotify queue overflow and recovery, slot/byte
 budget eviction and sparse BSS. A separate fixture compiles the real loader
@@ -114,7 +114,7 @@ commands retain their stdout/exit through fallback. None of those fault
 hooks is compiled into the APK.
 
 ```sh
-python3 -B scripts/test-chroot-ng-image-cache.py --guest-cc /path/to/aarch64-linux-gcc
+python3 -B tests/chroot-ng/test-chroot-ng-image-cache.py --guest-cc /path/to/aarch64-linux-gcc
 ```
 
 Install exp.40 over exp.39, reopen the app and use a new chroot-ng shell. No

@@ -149,9 +149,9 @@ introduced, and neither sidecar format nor Arch image changes.
 
 ### Targeted validation
 
-New fixtures are `scripts/test-chroot-ng-statx-path.py`,
-`tests/chroot_ng_statx_guest.c`, `tests/chroot_ng_statx_candidate.c` and
-`tests/chroot_ng_statx_filter.c`. The end-to-end guest checks native-oracle
+New fixtures are `tests/chroot-ng/test-chroot-ng-statx-path.py`,
+`tests/chroot-ng/fixtures/chroot_ng_statx_guest.c`, `tests/chroot-ng/fixtures/chroot_ng_statx_candidate.c` and
+`tests/chroot-ng/fixtures/chroot_ng_statx_filter.c`. The end-to-end guest checks native-oracle
 inode, size, blocks, block size, device IDs, attributes and timestamps,
 including birth time when returned, across five masks and six flag
 combinations. Ownership/mode overlays, symlinks, trailing/noncanonical paths,
@@ -187,7 +187,7 @@ estimates. The implementation's operation counts improve for eligible calls;
 the eligible fraction of the phone Cargo workload still needs measurement.
 
 ```sh
-python3 -B scripts/test-chroot-ng-statx-path.py \
+python3 -B tests/chroot-ng/test-chroot-ng-statx-path.py \
   --guest-cc /path/to/aarch64-linux-gcc \
   --baseline-runtime /path/to/exp41-libchroot-ng.so
 ```

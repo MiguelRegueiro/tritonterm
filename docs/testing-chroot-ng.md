@@ -10,8 +10,8 @@ TritonTerm metadata adapter. The engine is built freestanding with NDK r27c,
 ## Build and select
 
 ```sh
-./scripts/build-chroot-ng-runtime.sh
-TRITONTERM_ANDROID_DEFAULT_ARCH_RUNTIME=chroot-ng ./scripts/build-development-apk.sh
+./scripts/chroot-ng/build-chroot-ng-runtime.sh
+TRITONTERM_ANDROID_DEFAULT_ARCH_RUNTIME=chroot-ng ./scripts/build-testing-apk.sh
 ```
 
 The default property affects newly created configurations. In the app's config
@@ -75,8 +75,8 @@ Reproduce the raw run with an ARM64 GNU/Linux compiler and its sysroot:
 
 ```sh
 GUESTCC=/path/to/aarch64-linux-gcc CNG_SYSROOT=/path/to/sysroot \
-    ./scripts/test-chroot-ng-upstream.sh
-python3 scripts/test-chroot-ng-runtime.py --guest-cc /path/to/aarch64-linux-gcc
+    ./tests/chroot-ng/test-chroot-ng-upstream.sh
+python3 tests/chroot-ng/test-ownership-metadata.py --guest-cc /path/to/aarch64-linux-gcc
 ```
 
 The second test uses the exact packaged binary, verifies archive metadata,
@@ -161,7 +161,7 @@ end-to-end comparison. Local logs are `/tmp/tritonterm-cng-opt-tests.log`,
 
 To reproduce the operation-count comparison, retain the previous native binary
 and pass `--baseline-runtime /path/to/exp30-libchroot-ng.so` to
-`scripts/test-chroot-ng-runtime.py` alongside `--guest-cc`. Without the optional
+`tests/chroot-ng/test-ownership-metadata.py` alongside `--guest-cc`. Without the optional
 baseline, all correctness and repeated-record count checks still run.
 
 ## Phone comparison
@@ -216,7 +216,7 @@ clock, not a complete profile of its currently installed package.
 Reproduce a validated QEMU syscall-count comparison with:
 
 ```sh
-python3 scripts/profile-chroot-ng-starship.py \
+python3 tests/chroot-ng/profile-chroot-ng-starship.py \
     --rootfs /path/to/provisioned-arm64-rootfs \
     --baseline-runtime /path/to/exp31-libchroot-ng.so \
     --logs /tmp/starship-profile
@@ -330,7 +330,7 @@ Reproduce against a **disposable, provisioned Arch test rootfs**, never the
 installed phone or an important rootfs:
 
 ```sh
-python3 scripts/test-chroot-ng-packages.py --rootfs /path/to/test-rootfs
+python3 tests/chroot-ng/test-pacman-transactions.py --rootfs /path/to/test-rootfs
 ```
 
 The fixture requires sudo/pacman, PAM helpers (including unix_chkpwd), standard
@@ -373,7 +373,7 @@ and preserves metadata-backed set-ID credentials. Core dumps are disabled for
 this intentional baseline crash. Reproduce with:
 
 ```sh
-python3 scripts/test-chroot-ng-startup-filter.py \
+python3 tests/chroot-ng/test-chroot-ng-startup-filter.py \
   --guest-cc /path/to/aarch64-linux-gcc \
   --baseline-runtime /path/to/exp34-libchroot-ng.so
 ```
@@ -410,7 +410,7 @@ The clock's repeated directory discovery remains the next investigation target.
 
 The next repository optimization and its operation-count comparison are in
 [repository-stat-performance-investigation.md](repository-stat-performance-investigation.md).
-The self-contained `scripts/test-chroot-ng-stat-path.py` regression fixture
+The self-contained `tests/chroot-ng/test-chroot-ng-stat-path.py` regression fixture
 checks stat semantics, live replacement and containment with the packaged
 runtime. It accepts `--guest-cc` and an optional `--baseline-runtime` for the
 component-probe comparison. The rootfs/metadata format is unchanged.
@@ -423,9 +423,9 @@ isolated native mapping experiment and validation limits. Reproduce its new
 focused checks with:
 
 ```sh
-python3 -B scripts/test-chroot-ng-loader.py --guest-cc /path/to/aarch64-linux-gcc
-python3 -B scripts/test-chroot-ng-profile.py --guest-cc /path/to/aarch64-linux-gcc
-python3 -B scripts/test-phone-profile-helper.py
+python3 -B tests/chroot-ng/test-chroot-ng-loader.py --guest-cc /path/to/aarch64-linux-gcc
+python3 -B tests/chroot-ng/test-chroot-ng-profile.py --guest-cc /path/to/aarch64-linux-gcc
+python3 -B tests/fish-integration/test-phone-profile-collector.py
 ```
 
 The mapping experiment handles permission errors, SIGSYS and blocked calls

@@ -325,7 +325,7 @@ class ArchDeveloperEnvironmentTest {
     @Test
     fun reviewApkCanInstallBesideTheExistingAppWithoutChangingNormalApplicationId() {
         val gradleConfig = File("build.gradle.kts").readText()
-        val apkBuilder = File("../scripts/build-apk.sh").readText()
+        val apkBuilder = File("../scripts/apk-build-steps/prepare-gradle.sh").readText()
         assertTrue(gradleConfig.contains("tritonterm.androidApplicationIdSuffix"))
         assertTrue(gradleConfig.contains("getByName(\"debug\")"))
         assertTrue(apkBuilder.contains("TRITONTERM_ANDROID_APPLICATION_ID_SUFFIX"))
@@ -382,7 +382,7 @@ class ArchDeveloperEnvironmentTest {
             freshBranch.indexOf("\"setup\", \"completed\"") > fakeroot
         )
 
-        val builder = File("../scripts/build-arch-dev-rootfs.sh").readText()
+        val builder = File("../scripts/arch-image/build-arch-dev-rootfs.sh").readText()
         assertTrue(builder.contains("--acls \\\n    --use-compress-program='gzip -1'"))
         assertFalse("the Android Rust tar extractor cannot decode GNU sparse entries", builder.contains("--acls --sparse"))
         assertTrue(
@@ -397,8 +397,8 @@ class ArchDeveloperEnvironmentTest {
     fun installerPinsUpstreamInputsAndUsesPasswordlessSudo() {
         val script = File("../scripts/arch-image/setup-arch-developer.sh").readText()
         val paruBuild = File("../scripts/arch-image/paru-bootstrap.PKGBUILD").readText()
-        val prootPreparation = File("../scripts/prepare-proot-source.sh").readText()
-        val prootGuestEnvPatch = File("../scripts/patches/tritonterm-arch-guest-env.patch").readText()
+        val prootPreparation = File("../scripts/proot/prepare-proot-source.sh").readText()
+        val prootGuestEnvPatch = File("../scripts/proot/patches/tritonterm-arch-guest-env.patch").readText()
         val installer = File("src/main/java/com/tritonterm/android/terminal/ArchLinuxArmInstaller.kt").readText()
         val smoke = File("src/main/assets/arch-guest-identity-smoke.fish").readText()
         assertTrue(script.contains(ArchDeveloperEnvironment.SOURCE_SHA256))

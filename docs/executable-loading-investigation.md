@@ -164,7 +164,7 @@ bounded wait; permission denial, SIGSYS and a stalled syscall are diagnostic
 results rather than shell failures. Normal loading remains anonymous, with
 the established file-backed fallback. No image cache is enabled yet.
 
-`scripts/test-chroot-ng-loader.py` exercises all four synthetic IDC/DIC
+`tests/chroot-ng/test-chroot-ng-loader.py` exercises all four synthetic IDC/DIC
 combinations, unaligned line coverage, empty/reversed ranges, and 100 rounds
 of modifying/executing code with real reported feature bits. Test-only loop
 counters are compiled into a separate fixture, never into the runtime.

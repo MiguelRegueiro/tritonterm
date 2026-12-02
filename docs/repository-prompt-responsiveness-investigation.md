@@ -216,7 +216,7 @@ children list is available; the timeout also bounds its remaining lifetime.
 Transient rendering and explicit opt-out use the original prompt hooks with
 reconstructed status/pipeline state.
 
-The real-PTY host suite `scripts/test-async-prompt.py` exercises the adapter
+The real-PTY host suite `tests/fish-integration/test-starship-prompt.py` exercises the adapter
 with emitted Starship initialization and observable slow renderers. It
 checks rapid Enter plus command execution, context coalescing, status and
 pipelines, config/right-prompt changes, jobs and `$last_pid`, resizing,

@@ -115,7 +115,7 @@ clock workload. The small difference in minimal-prompt counts is outside the
 optimized hardlink path. QEMU elapsed times are not used to predict phone
 latency; executable loading and repository metadata costs remain.
 
-`scripts/test-chroot-ng-dirent.py` constructs its own fixtures without a rootfs
+`tests/chroot-ng/test-chroot-ng-dirent.py` constructs its own fixtures without a rootfs
 archive or downloads. Its comparison of 256 aliases across three listings
 reduced pins from 6,150 to 774. It validates names, inode/type, both hardlink
 formats, numeric names, ordinary symlinks, FIFO backing, malformed/missing/
@@ -126,7 +126,7 @@ A concurrent parent-directory/symlink replacement test rejects outside inodes.
 The checks also passed with openat2 forced to ENOSYS (6,151 to 775 pins).
 
 ```sh
-python3 scripts/test-chroot-ng-dirent.py \
+python3 tests/chroot-ng/test-chroot-ng-dirent.py \
   --guest-cc /path/to/aarch64-linux-gcc \
   --baseline-runtime /path/to/exp35-libchroot-ng.so
 ```

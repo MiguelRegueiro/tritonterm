@@ -81,5 +81,5 @@ if [[ ! "$TRITONTERM_ANDROID_VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]] ||
 fi
 printf '%s\n' "$TRITONTERM_ANDROID_VERSION_CODE" > "$counter"
 export TRITONTERM_ANDROID_VERSION_NAME="$TRITONTERM_ARCH_ROOTFS_VERSION.$TRITONTERM_ANDROID_VERSION_CODE"
-"$project_root/scripts/build-apk.sh" --tests-only
-exec "$project_root/scripts/build-signed-pinned-apk.sh" --testing
+"$project_root/scripts/apk-build-steps/prepare-gradle.sh" :app:testDebugUnitTest
+exec "$project_root/scripts/apk-build-steps/assemble-and-sign.sh" --testing

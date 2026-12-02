@@ -91,7 +91,7 @@ jobs:
       - name: Build native PRoot login test binaries
         run: |
           test "$(git -C third_party/oonid-pr rev-parse HEAD)" = 7029b1fe8fa84d64339cabe38f9c5be2ea2ae7ac
-          ./scripts/prepare-proot-source.sh
+          ./scripts/proot/prepare-proot-source.sh
           test -x third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release/proot-integration-test
           "$HOME/.cargo/bin/cargo" +1.98.0 test --manifest-path third_party/oonid-pr/src/pr-cli/Cargo.toml --locked
           install -D -m 0644 \
@@ -130,7 +130,7 @@ jobs:
           ROOTFS_VERSION: ${{ inputs.rootfs_version }}
         run: |
           sudo --preserve-env=TRITONTERM_ROOTFS_SIGNING_KEY,TRITONTERM_ROOTFS_SIGNING_PASSPHRASE_FILE,TRITONTERM_ROOTFS_WORK_PARENT,TRITONTERM_NATIVE_PR_CLI_DIR \
-            ./scripts/build-arch-dev-rootfs.sh "$ROOTFS_VERSION" "$GITHUB_WORKSPACE/dist/arch-rootfs"
+            ./scripts/arch-image/build-arch-dev-rootfs.sh "$ROOTFS_VERSION" "$GITHUB_WORKSPACE/dist/arch-rootfs"
 
       - name: Return build outputs to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE/dist/arch-rootfs"

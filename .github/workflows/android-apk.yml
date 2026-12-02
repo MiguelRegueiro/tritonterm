@@ -106,7 +106,7 @@ jobs:
           TRITONTERM_ARCH_ROOTFS_VERSION: ${{ steps.image.outputs.version }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_TAG: ${{ steps.image.outputs.tag }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/download/${{ steps.image.outputs.tag }}
-        run: ./scripts/build-apk.sh --tests-only
+        run: ./scripts/apk-build-steps/prepare-gradle.sh :app:testDebugUnitTest
 
       - name: Allocate a monotonically increasing Android version code
         run: |
@@ -123,7 +123,7 @@ jobs:
           TRITONTERM_ARCH_ROOTFS_RELEASE_TAG: ${{ steps.image.outputs.tag }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/download/${{ steps.image.outputs.tag }}
           TRITONTERM_ANDROID_RELEASE_TAG: ${{ github.ref_name }}
-        run: ./scripts/build-stable-apk.sh
+        run: ./scripts/release/build-release-apk.sh
 
       - name: Publish the stable APK to a GitHub Release
         env:

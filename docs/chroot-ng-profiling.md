@@ -181,9 +181,9 @@ the launcher's cache stays enabled for other commands.
 ## Host checks
 
 ```sh
-python3 scripts/test-chroot-ng-profile.py --guest-cc /path/to/aarch64-linux-gcc
-python3 scripts/test-phone-profile-helper.py
-python3 scripts/test-chroot-ng-runtime.py --guest-cc /path/to/aarch64-linux-gcc
+python3 tests/chroot-ng/test-chroot-ng-profile.py --guest-cc /path/to/aarch64-linux-gcc
+python3 tests/fish-integration/test-phone-profile-collector.py
+python3 tests/chroot-ng/test-ownership-metadata.py --guest-cc /path/to/aarch64-linux-gcc
 ```
 
 The native checks compare stdout/exit status with profiling off and enabled,

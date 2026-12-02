@@ -3,7 +3,7 @@
 Run the normal development command:
 
 ```sh
-./scripts/build-development-apk.sh
+./scripts/build-testing-apk.sh
 ```
 
 No GitHub credentials, password entry, Actions run or artifact upload is needed.
