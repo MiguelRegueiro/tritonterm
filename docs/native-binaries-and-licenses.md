@@ -30,12 +30,14 @@ For Arch guest sessions, the pinned `pr-cli` login patch forwards the Android-se
 
 ## All native libraries packaged in the APK
 
-There are 16 native libraries in the universal APK: three TritonTerm PRoot executables, the experimental ARM64 chroot-ng executable, and three Android libraries for each ABI. The TritonTerm PTY helper passes measured pixel dimensions to clients using the Linux window-size ioctl. AndroidX Graphics Path is resolved from its pinned Gradle coordinate. Termux's terminal emulator Java sources and `libtermux.so` are vendored from the documented upstream 0.118.0 revision so TritonTerm can apply its small, source-level session UI patch. [`apk-native-libraries.sha256`](../scripts/apk-build-steps/apk-native-libraries.sha256) records each library as extracted from the APK, and [`scripts/apk-build-steps/verify-apk-libraries.sh`](../scripts/apk-build-steps/verify-apk-libraries.sh) checks both the set and each hash after every APK build.
+There are 16 native libraries in the universal APK: three TritonTerm PRoot executables, the experimental ARM64 chroot-ng executable, and three Android libraries for each ABI. The TritonTerm PTY helper passes measured pixel dimensions to clients using the Linux window-size ioctl. AndroidX Graphics Path is resolved from its pinned Gradle coordinate. [`apk-native-libraries.sha256`](../scripts/apk-build-steps/apk-native-libraries.sha256) records each library as extracted from the APK, and [`scripts/apk-build-steps/verify-apk-libraries.sh`](../scripts/apk-build-steps/verify-apk-libraries.sh) checks both the set and each hash after every APK build.
 
 The app builds the local [terminal-view](../terminal-view) and
 [terminal-emulator](../terminal-emulator) modules from source. They derive from
-Termux 0.118.0, commit `6e2689f55295fa444be8ac8592c527c2c5ef3253`. Both modules
-include TritonTerm changes. The Java session constructor can suppress the
+Termux 0.118.0, commit `6e2689f55295fa444be8ac8592c527c2c5ef3253`, with selected
+[Termux 0.118.3 fixes](https://github.com/termux/termux-app/compare/v0.118.0...v0.118.3)
+for Unicode, text selection, and escape-sequence handling. Both modules include
+TritonTerm changes. The Java session constructor can suppress the
 upstream process-completion line while preserving the exit status and session
 callback. TritonTerm uses this option for its shell recovery panel.
 The per-ABI `libtermux.so` binaries come from the upstream terminal-emulator AAR.

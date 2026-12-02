@@ -1044,12 +1044,17 @@ public final class TerminalEmulator {
                     // respond, as well as http://www.freebsd.org/cgi/man.cgi?query=termcap&sektion=5#CAPABILITIES for
                     // the meaning of e.g. "ku", "kd", "kr", "kl"
 
-                    for (String part : dcs.substring(2).split(";")) {
+                    termcapNames: for (String part : dcs.substring(2).split(";")) {
                         if (part.length() % 2 == 0) {
                             StringBuilder transBuffer = new StringBuilder();
                             for (int i = 0; i < part.length(); i += 2) {
-                                char c = (char) Long.decode("0x" + part.charAt(i) + "" + part.charAt(i + 1)).longValue();
-                                transBuffer.append(c);
+                                int high = Character.digit(part.charAt(i), 16);
+                                int low = Character.digit(part.charAt(i + 1), 16);
+                                if (high < 0 || low < 0) {
+                                    if (mClient != null) mClient.logWarn(LOG_TAG, "Invalid hexadecimal termcap/terminfo name");
+                                    continue termcapNames;
+                                }
+                                transBuffer.append((char) ((high << 4) | low));
                             }
                             String trans = transBuffer.toString();
                             String responseValue;
@@ -1891,14 +1896,7 @@ public final class TerminalEmulator {
         if (mArgIndex >= mArgs.length) mArgIndex = mArgs.length - 1;
         for (int i = 0; i <= mArgIndex; i++) {
             if (mSubArgument[i]) continue;
-            int code = mArgs[i];
-            if (code < 0) {
-                if (mArgIndex > 0) {
-                    continue;
-                } else {
-                    code = 0;
-                }
-            }
+            int code = getArg(i, 0, false);
             if (code == 0) { // reset
                 mForeColor = TextStyle.COLOR_INDEX_FOREGROUND;
                 mBackColor = TextStyle.COLOR_INDEX_BACKGROUND;
@@ -2244,7 +2242,7 @@ public final class TerminalEmulator {
             // Horizontal margin: Do not put anything into scroll history, just non-margin part of screen up.
             mScreen.blockCopy(mLeftMargin, mTopMargin + 1, mRightMargin - mLeftMargin, mBottomMargin - mTopMargin - 1, mLeftMargin, mTopMargin);
             // .. and blank bottom row between margins:
-            mScreen.blockSet(mLeftMargin, mBottomMargin - 1, mRightMargin - mLeftMargin, 1, ' ', mEffect);
+            mScreen.blockSet(mLeftMargin, mBottomMargin - 1, mRightMargin - mLeftMargin, 1, ' ', getStyle());
             scrollGraphics(mTopMargin, mBottomMargin, -1, false);
         } else {
             mScreen.scrollDownOneLine(mTopMargin, mBottomMargin, getStyle());

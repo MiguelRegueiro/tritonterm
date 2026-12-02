@@ -8,6 +8,7 @@ import java.util.Arrays;
  * The text in the row is stored in a char[] array, {@link #mText}, for quick access during rendering.
  */
 public final class TerminalRow {
+    private static final int MAX_COMBINING_CHARACTERS_PER_COLUMN = 15;
 
     private static final float SPARE_CAPACITY_FACTOR = 1.5f;
 
@@ -197,8 +198,8 @@ public final class TerminalRow {
                 && Character.codePointCount(text, oldStartOfColumnIndex, oldCharactersUsedForColumn) > 3) return;
             // Combining characters are added to the contents of the column instead of overwriting them, so that they
             // modify the existing contents.
-            // FIXME: Put a limit of combining characters.
-            // FIXME: Unassigned characters also get width=0.
+            if (WcWidth.zeroWidthCharsCount(text, oldStartOfColumnIndex, oldStartOfColumnIndex + oldCharactersUsedForColumn)
+                >= MAX_COMBINING_CHARACTERS_PER_COLUMN) return;
             newCharactersUsedForColumn += oldCharactersUsedForColumn;
         }
 

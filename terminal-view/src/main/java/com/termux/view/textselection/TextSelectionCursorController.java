@@ -121,7 +121,7 @@ public class TextSelectionCursorController implements CursorController {
                 menu.add(Menu.NONE, ACTION_COPY_ALL, 0, R.string.copy_all_text)
                     .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS | MenuItem.SHOW_AS_ACTION_WITH_TEXT);
                 menu.add(Menu.NONE, ACTION_COPY, 1, R.string.copy_text).setShowAsAction(show);
-                menu.add(Menu.NONE, ACTION_PASTE, 2, R.string.paste_text).setEnabled(clipboard.hasPrimaryClip()).setShowAsAction(show);
+                menu.add(Menu.NONE, ACTION_PASTE, 2, R.string.paste_text).setEnabled(clipboard != null && clipboard.hasPrimaryClip()).setShowAsAction(show);
                 return true;
             }
 
@@ -196,7 +196,9 @@ public class TextSelectionCursorController implements CursorController {
                     x2 = tmp;
                 }
 
-                outRect.set(x1, y1 + mHandleHeight, x2, y2 + mHandleHeight);
+                int viewHeight = view.getHeight();
+                outRect.set(x1, Math.min(y1 + mHandleHeight, viewHeight),
+                    x2, Math.min(y2 + mHandleHeight, viewHeight));
             }
         }, ActionMode.TYPE_FLOATING);
     }
