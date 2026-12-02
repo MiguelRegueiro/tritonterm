@@ -79,10 +79,13 @@ jobs:
           echo "tag=$rootfs_tag" >> "$GITHUB_OUTPUT"
           echo "version=$rootfs_version" >> "$GITHUB_OUTPUT"
 
-      - name: Install Fish for the project build checks
+      - name: Check packaged Fish scripts
         run: |
           sudo apt-get update
           sudo apt-get install --yes fish
+          for fish_script in app/src/main/assets/*.fish; do
+            fish --no-execute "$fish_script"
+          done
 
       - name: Prepare the Android release signing key
         env:

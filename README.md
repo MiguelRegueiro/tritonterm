@@ -1,16 +1,14 @@
-<h1 align="left"><img src="assets/branding/triton-trident.png" height="48" alt="TritonTerm trident" align="absmiddle" />&nbsp; TritonTerm</h1>
+<h1 align="left"><img src="assets/branding/triton-trident.png" height="70" alt="TritonTerm trident" align="absmiddle" />&nbsp; TritonTerm</h1>
 
 Batteries-included terminal for Android.
 
-[Download the latest APK](https://github.com/MiguelRegueiro/tritonterm/releases/latest/download/tritonterm.apk) · [Changelog](CHANGELOG.md) · [Documentation](docs/installation.md)
-
 ## Features
 
-- **A terminal built for phones** — scrollback, text selection, clipboard, zoom, bundled fonts, and a configurable display.
-- **A practical touch keyboard** — terminal keys and modifiers, plus support for Android's keyboard and shortcut row.
-- **A private Arch Linux ARM environment** — install a signed image on ARM64 devices, then use Fish, Rust, Paru, `bat`, and Elio.
-- **Useful Android integration** — session notifications, shell recovery, searchable diagnostics, and setup checks.
-- **Configurable keys** — edit `tritonterm.conf` with syntax highlighting and Kitty-style key maps.
+**Keyboard.** Use TritonTerm’s built-in keyboard with keys like Esc, Ctrl, and arrows, or use your Android keyboard with two extra rows of keys.
+
+**Kitty graphics.** Display images in the terminal, with support for Unicode placeholders and animation.
+
+**Arch Linux ARM.** Comes with Fish, Starship, Rustup, elio, Fastfetch, and Paru preinstalled and preconfigured.
 
 ## Install
 
@@ -18,31 +16,25 @@ Batteries-included terminal for Android.
 2. Open TritonTerm and choose **Install Arch**.
 3. Keep the app open while it downloads and verifies the Linux image. The first install needs several gigabytes of free storage.
 
-The Arch environment is stored in app-private data. App updates preserve it; uninstalling TritonTerm removes it. See [installation and storage details](docs/installation.md).
+The Arch environment is stored in app-private data. App updates preserve it. Uninstalling TritonTerm removes it.
 
-## Documentation
-
-- [Installation and first launch](docs/installation.md)
-- [Preinstalled developer environment](docs/arch-developer-environment.md)
-- [Arch userland and lifecycle](docs/arch-userland-and-lifecycle.md)
-- [Native PRoot runtime](docs/native-runtime.md)
-- [Terminal input and prompt latency investigation](docs/terminal-input-performance-investigation.md)
-- [Runtime diagnostics](docs/device-runtime-diagnostics.md)
-- [Local testing APKs](docs/testing-builds.md)
-- [Experimental chroot-ng backend](docs/testing-chroot-ng.md)
-- [Phone execution profiling](docs/chroot-ng-profiling.md)
-- [Changelog](CHANGELOG.md)
+See the [changelog](CHANGELOG.md) for what changed in each release.
 
 ## Build
 
-Build and test the debug APK with Android SDK platform 36, Java 17, and Fish installed:
+**Requirements**
+
+- Android SDK Platform 36
+- JDK 17
+- Bash and `unzip`
+- `curl` when the script needs to download Gradle
 
 ```sh
 ./scripts/build-apk.sh
 ```
 
-The APK is written to `dist/tritonterm-debug.apk`. Release builds require the protected Android signing key; see [build and artifact authentication](docs/arch-developer-environment.md#build-and-artifact-authentication).
+The script runs the unit tests and writes the debug APK to `dist/tritonterm-debug.apk`.
 
 ## License
 
-TritonTerm's Android app is licensed under GPL-3.0-only. Third-party components and the Arch Linux ARM userland retain their own licenses; license texts shipped with the app and image are listed in the linked documentation.
+TritonTerm’s Android app is licensed under [GPL-3.0-only](LICENSE). Third-party components and Arch Linux ARM packages retain their own licenses. See the [third-party notice](app/src/main/assets/licenses/runtime/NOTICE.txt).

@@ -31,15 +31,16 @@ if [[ ! -d "$sdk_root/platforms/android-36" ]]; then
     exit 1
 fi
 
-if ! command -v fish >/dev/null 2>&1; then
-    echo "Fish is required to syntax-check the packaged Arch guest smoke script." >&2
+if ! command -v unzip >/dev/null 2>&1; then
+    echo "unzip is required to verify the APK's packaged native libraries." >&2
     exit 1
 fi
-for fish_script in "$project_root"/app/src/main/assets/*.fish; do
-    fish --no-execute "$fish_script"
-done
 
 if [[ ! -x "$gradle_bin" ]]; then
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "curl is required to download Gradle $gradle_version." >&2
+        exit 1
+    fi
     mkdir -p "$project_root/.tools"
     archive="$(mktemp "${TMPDIR:-/tmp}/tritonterm-gradle.XXXXXX.zip")"
     trap 'rm -f "$archive"' EXIT
