@@ -1,4 +1,4 @@
 cbc6a9df7135866f9b124519fab3011ed24d8b340bd689d0580f975c1bb0242a  app/src/main/jniLibs/arm64-v8a/libpr-cli.so
 e427c4fac91d18a197e6624e5907b408b1868f86de9022f06e8f39448b991fe1  app/src/main/jniLibs/arm64-v8a/libproot-loader.so
 d48dd7bbacf125d987d232dfa68acae032e5b68b2f898327a6418c0f47e49401  app/src/main/jniLibs/arm64-v8a/libproot.so
-f71eff9589d5281750987a1c60bbe6e0d01ff01af281159135798188f654d445  app/src/main/jniLibs/arm64-v8a/libchroot-ng.so
+2a182dc9c5d0a446edff21325b5af1b7b9ac4379626978baa7d6510c4b4fe795  app/src/main/jniLibs/arm64-v8a/libchroot-ng.so

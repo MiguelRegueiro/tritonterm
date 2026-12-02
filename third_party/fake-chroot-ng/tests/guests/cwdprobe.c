@@ -5,10 +5,18 @@
  * working directory is what relative paths resolve against.
  */
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 int main(int argc, char **argv) {
     char buf[4096];
+
+    if (argc >= 3 && strcmp(argv[1], "--chdir") == 0) {
+        if (chdir(argv[2]) != 0)
+            return 1;
+        argc -= 2;
+        argv += 2;
+    }
 
     if (getcwd(buf, sizeof buf))
         printf("cwd=%s\n", buf);

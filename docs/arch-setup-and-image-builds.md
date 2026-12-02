@@ -32,6 +32,14 @@ Each Android-launched guest process receives `LANG=C.UTF-8` and the phone's curr
 
 Setup keeps the verified image through extraction and keyring initialization. Successful setup removes the downloaded archive. A failed or interrupted setup keeps it for retry.
 
+## Android shared folders
+
+Open **Config → Android folders**, grant shared storage access in Android, and start a new Arch session. **Home → Shared** opens the same storage as Android’s Files app, including `Android`, `DCIM`, and `Download`. Both Arch runtimes use the same shared files.
+
+In elio’s **Places**, Downloads opens `~/Shared/Download`. Documents, Pictures, Music, and Videos work the same way through the XDG user directories, regardless of your phone’s language. TritonTerm upgrades its previous shortcuts and preserves your custom paths.
+
+Files and folders saved under `~/Shared` survive uninstalling TritonTerm. Uninstalling removes the private Arch home, including files and folders you create there, such as `~/projects`.
+
 ## Build and artifact authentication
 
 `scripts/arch-image/build-arch-dev-rootfs.sh` is the native AArch64 build recipe. Manually dispatching `.github/workflows/build-arch-dev-rootfs.yml` builds, validates, signs, and publishes a GitHub Release in `MiguelRegueiro/tritonterm-linux-images`. Choose `rc` from `main` to publish a prerelease, or `stable` from `production` to publish a stable release. The ARM runner builds its PRoot test binary in the same job. Diagnostics are available in the job logs. Releases contain the signed image, verification files, and license materials. The script verifies the upstream Arch Linux ARM generic archive's detached signature against the pinned signing-key fingerprint `68B3537F39A313B3E574D06777193F152BDBE6A6`, records its SHA-256, provisions the development stack, checks pacman and package ownership, and records package versions and build/extraction timings.

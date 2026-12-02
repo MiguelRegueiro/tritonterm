@@ -180,6 +180,13 @@ elif [ "$m17w_probe" = 1 ]; then
     check_contains "and relative opens land in the bind source" \
         "rel=FROM_BIND" "$out"
 
+    out=$(m17w_run -b "$M17WB:/first" -b "$M17WB:/second" "$M17W" \
+        /probe --chdir /second bmarker 2>/dev/null)
+    check_contains "chdir retains the chosen bind when two binds share a source" \
+        "cwd=/second" "$out"
+    check_contains "and the process cwd uses the same bind" "proccwd=/second" "$out"
+    check_contains "and relative opens still reach the source" "rel=FROM_BIND" "$out"
+
     # <program> is resolved against the cwd, so -w has to be settled first.
     out=$(m17w_run -w /a/b "$M17W" probe marker 2>/dev/null); rc=$?
     check "a relative <program> resolves in the work directory" 0 $rc

@@ -12,11 +12,13 @@ import java.io.IOException
 internal class GuestGraphicsTransfer(
     private val guestRoot: File,
     private val guestTmp: File,
-    private val sharedStorage: File
+    private val sharedStorage: File,
+    private val androidFolders: List<ArchSharedFolders.Binding> = emptyList()
 ) : TerminalOutput.GraphicsTransfer {
     override fun read(medium: Char, path: String, offset: Long, size: Long, limit: Int): ByteArray {
         if (path.isEmpty() || path.indexOf('\u0000') >= 0) throw IOException("Invalid image path")
         val shm = File(guestRoot, "tmp")
+        val androidFolder = androidFolders.firstOrNull { path.startsWith("${it.guest}/") }
         val (root, relative) = when {
             medium == 's' -> {
                 val name = path.removePrefix("/")
@@ -27,6 +29,7 @@ internal class GuestGraphicsTransfer(
             }
             path.startsWith("/dev/shm/") -> shm to path.removePrefix("/dev/shm/")
             path.startsWith("/tmp/") -> guestTmp to path.removePrefix("/tmp/")
+            androidFolder != null -> androidFolder.host to path.removePrefix("${androidFolder.guest}/")
             path.startsWith("/sdcard/") -> sharedStorage to path.removePrefix("/sdcard/")
             path.startsWith("/storage/emulated/0/") -> sharedStorage to path.removePrefix("/storage/emulated/0/")
             path.startsWith("/storage/self/primary/") -> sharedStorage to path.removePrefix("/storage/self/primary/")

@@ -356,6 +356,7 @@ internal class AndroidShellBackend : TerminalBackend {
 /** Launches the installed Arch Linux ARM environment through the configured runtime. */
 internal class ArchLinuxArmBackend : TerminalBackend {
     private fun performanceStatsEnabled() = BuildConfig.DEBUG || BuildConfig.VERSION_NAME.contains("-exp.")
+    private var sharedFolderBindings = emptyList<ArchSharedFolders.Binding>()
 
     override val label = "Arch ARM"
     override fun isReady(context: Context) = ArchLinuxArmBootstrap.isInstalled(context)
@@ -393,6 +394,11 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 source.copyTo(destination)
             }
         }
+        context.assets.open(ArchSharedFolders.SCRIPT).use { source ->
+            File(cache, ArchSharedFolders.SCRIPT).outputStream().use { destination ->
+                source.copyTo(destination)
+            }
+        }
         context.assets.open("tritonterm-starship-theme.toml").use { source ->
             File(cache, "tritonterm-starship-theme.toml").outputStream().use { destination ->
                 source.copyTo(destination)
@@ -415,6 +421,9 @@ internal class ArchLinuxArmBackend : TerminalBackend {
             rustDiagnostic.outputStream().use { destination -> source.copyTo(destination) }
         }
         ArchGuestNetworkDns.refresh(context, force = true)
+        sharedFolderBindings = ArchSharedFolders.mountedStorage(context)?.let { storage ->
+            ArchSharedFolders.prepareBindings(ArchLinuxArmBootstrap.rootfs(context), storage)
+        }.orEmpty()
     }
 
     override fun start(context: Context, client: TerminalSessionClient): TerminalSession {
@@ -425,6 +434,14 @@ internal class ArchLinuxArmBackend : TerminalBackend {
         val cli = File(nativeLibs, "libpr-cli.so").absolutePath
         val guestRoot = ArchLinuxArmBootstrap.rootfs(context)
         val loginUser = ArchGuestUser.NAME
+        val storageBindings = sharedFolderBindings
+        val fishInit = if (storageBindings.isEmpty()) ARCH_FISH_INIT else
+            """
+                if test -d ${ArchSharedFolders.GUEST_STORAGE}; and test -r /tmp/${ArchSharedFolders.SCRIPT}
+                    source /tmp/${ArchSharedFolders.SCRIPT} ${ArchSharedFolders.GUEST_STORAGE}
+                end
+                $ARCH_FISH_INIT
+            """.trimIndent()
         val runtime = TerminalConfig.loadOrCreate(TerminalConfig.file(context.filesDir)).archRuntime
         TerminalDiagnostics.record(context, "arch_runtime", "selected", mapOf("engine" to runtime))
         val environment = arrayOf(
@@ -479,14 +496,17 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 // unlike ProcessBuilder, it does not prepend cmd as argv[0].
                 arrayOf(
                     cli, "login", ArchLinuxArmBootstrap.DISTRO_ALIAS, "--user", loginUser,
-                    "/bin/sh", "-c", "umask 022; exec /usr/bin/fish -l --init-command \"${'$'}1\"", "tritonterm", ARCH_FISH_INIT
+                    *storageBindings.map(ArchSharedFolders.Binding::loginArgument).toTypedArray(),
+                    "/bin/sh", "-c", "umask 022; exec /usr/bin/fish -l --init-command \"${'$'}1\"", "tritonterm", fishInit
                 ),
                 environment,
                 2000,
                 client,
                 false
             ).also {
-                it.setGraphicsTransfer(GuestGraphicsTransfer(guestRoot, cache, android.os.Environment.getExternalStorageDirectory()))
+                it.setGraphicsTransfer(GuestGraphicsTransfer(
+                    guestRoot, cache, android.os.Environment.getExternalStorageDirectory(), storageBindings
+                ))
                 TerminalDiagnostics.confirmCrashRecorder(context, crashLogOffset)
                 TerminalDiagnostics.record(
                     context,

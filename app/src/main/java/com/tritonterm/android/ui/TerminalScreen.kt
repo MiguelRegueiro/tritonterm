@@ -1,15 +1,22 @@
 package com.tritonterm.android.ui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -86,6 +93,8 @@ import com.tritonterm.android.terminal.TerminalForegroundService
 import com.tritonterm.android.terminal.ArchLinuxArmInstaller
 import com.tritonterm.android.terminal.ArchLinuxArmBootstrap
 import com.tritonterm.android.terminal.ArchRootfsRelease
+import com.tritonterm.android.terminal.ArchSharedFolders
+import com.tritonterm.android.terminal.TerminalBackendFactory
 import com.tritonterm.android.terminal.TerminalDiagnostics
 import com.tritonterm.android.terminal.DiagnosticEvent
 import com.tritonterm.android.terminal.GuestCrashRecord
@@ -1113,6 +1122,7 @@ private fun TerminalConfigScreen(
         )
     }
     var showDiscardConfirmation by remember { mutableStateOf(false) }
+    var showStoragePermission by remember { mutableStateOf(false) }
     val originalText = remember { text }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val requestLeave = {
@@ -1177,6 +1187,13 @@ private fun TerminalConfigScreen(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (TerminalBackendFactory.supportsArch()) {
+                    TextButton(onClick = {
+                        focusManager.clearFocus()
+                        showStoragePermission = true
+                    }) { Text("Android folders") }
+                    Spacer(Modifier.weight(1f))
+                }
                 TextButton(onClick = {
                     focusManager.clearFocus()
                     onDismiss()
@@ -1188,6 +1205,9 @@ private fun TerminalConfigScreen(
                 })
             }
         }
+    }
+    if (showStoragePermission) {
+        AndroidFoldersDialog(onDismiss = { showStoragePermission = false })
     }
     if (showDiscardConfirmation) {
         AlertDialog(
@@ -1206,4 +1226,46 @@ private fun TerminalConfigScreen(
             }
         )
     }
+}
+
+@Composable
+private fun AndroidFoldersDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val hasPermission = ArchSharedFolders.hasPermission(context)
+    val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) Toast.makeText(context, "Open a new Arch session to link Android folders.", Toast.LENGTH_LONG).show()
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Android folders") },
+        text = {
+            Text(
+                if (hasPermission) "Open a new Arch session to access Android storage in ~/Shared."
+                else "Allow shared storage access to use Android folders from Arch. Programs you run in Arch can read and write shared files. Open a new Arch session after granting access."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    hasPermission -> onDismiss()
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                        try {
+                            context.startActivity(Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.fromParts("package", context.packageName, null)
+                            ))
+                        } catch (_: ActivityNotFoundException) {
+                            Toast.makeText(context, "Open Android Settings to grant all files access.", Toast.LENGTH_LONG).show()
+                        }
+                        onDismiss()
+                    }
+                    else -> legacyPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+            }) { Text(if (hasPermission) "Done" else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Open settings" else "Continue") }
+        },
+        dismissButton = if (hasPermission) null else {
+            { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        }
+    )
 }

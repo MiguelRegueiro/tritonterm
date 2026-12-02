@@ -1601,6 +1601,8 @@ static int cng_resolve_lim_profiled(const char *path, int deref_final, char *out
      * the same -ENAMETOOLONG the walk above answers. */
     if (xdev_hit(lim, start, canon))
         return lim->err;
+    if (lim && lim->resolved_guest)
+        cng_strlcpy(lim->resolved_guest, canon, CNG_PATH_MAX);
     /* Hand the requirement to the translation, which puts it on the host path:
      * the walk is done with names, and this is a statement about the file the
      * last name reached. */
@@ -1613,8 +1615,12 @@ static int cng_resolve_lim_profiled(const char *path, int deref_final, char *out
             canon[cl + 1] = '\0';
         }
     }
-    return cng_fs_translate(cng_g_fs, canon, out, outsz) == 0 ? 0
-                                                              : -ENAMETOOLONG;
+    if (cng_fs_translate(cng_g_fs, canon, out, outsz) != 0) {
+        if (lim && lim->resolved_guest)
+            lim->resolved_guest[0] = '\0';
+        return -ENAMETOOLONG;
+    }
+    return 0;
 }
 
 /* "/proc/self/fd/<fd>" into out[40]. fd args are 32-bit: glibc passes ints in
@@ -6466,17 +6472,17 @@ static long dispatch_1(long nr, long a0, long a1, long a2, long a3, long a4,
 
     case __NR_chdir: {
         const char *gp = (const char *)a0;
-        const char *hp = xlate(CNG_AT_FDCWD, gp, b1, sizeof b1, 1);
+        char gc[CNG_PATH_MAX] = "";
+        struct cng_res_limit walk = { .resolved_guest = gc };
+        const char *hp = xlate_lim(CNG_AT_FDCWD, gp, b1, sizeof b1, 1, &walk);
         if (xlate_bad(hp))
             return xlate_errno(hp);
         long r = reissue((long)hp, 0, 0, 0, 0, 0, __NR_chdir);
         if (r == 0) {
-            char gc[CNG_PATH_MAX];
-            /* Record where the chdir LANDED, not what was typed: the kernel's
-             * cwd is the directory itself, so getcwd reports the symlink-free
-             * name and a later ".." backs out of the real parent. Falls back to
-             * the lexical form only for a directory outside the guest view. */
-            if (cng_fs_untranslate(cng_g_fs, hp, gc, sizeof gc) == 0 ||
+            /* Keep the resolved guest path. Several bind mounts can name the
+             * same host directory, so reverse translation could pick a different
+             * mount and give ".." an unrelated parent. */
+            if (gc[0] || cng_fs_untranslate(cng_g_fs, hp, gc, sizeof gc) == 0 ||
                 cng_fs_abscanon(cng_g_fs, gp, gc, sizeof gc) == 0) {
                 cng_fs_set_cwd(cng_g_fs, gc);
                 cng_fs_cwd(gc, sizeof gc);

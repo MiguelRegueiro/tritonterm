@@ -76,6 +76,6 @@ The terminal renderer and input UI depend only on `TerminalBackend`. `ArchLinuxA
 
 TritonTerm packages `libchroot-ng.so` from
 `third_party/fake-chroot-ng`, Apache-2.0, with its pinned revision and local
-metadata adapter. Build it with `scripts/chroot-ng/build-chroot-ng-runtime.sh`; selection,
+metadata adapter and guest path handling for bind mounts. Build it with `scripts/chroot-ng/build-chroot-ng-runtime.sh`; selection,
 tests and limits are documented in [chroot-ng troubleshooting](troubleshooting.md#switch-arch-runtimes).
 The existing PRoot engine remains present for setup and fallback.

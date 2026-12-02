@@ -391,6 +391,7 @@ struct cng_res_limit {
     long dotdot_err;            /* that verdict, kept apart from `err` because
                                  * it is the only one a caller acts on rather
                                  * than letting the kernel re-derive it */
+    char *resolved_guest;       /* optional CNG_PATH_MAX output before host translation */
 };
 
 /* Resolve a guest path to a host path, following symlinks within the guest

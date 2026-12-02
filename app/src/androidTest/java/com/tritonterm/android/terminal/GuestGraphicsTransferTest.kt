@@ -23,6 +23,16 @@ class GuestGraphicsTransferTest {
             val payload = byteArrayOf(1, 2, 3, 4)
             val transfer = GuestGraphicsTransfer(root, temp, shared)
 
+            val sharedFile = File(shared, "Download/image").apply {
+                parentFile!!.mkdir()
+                writeBytes(payload)
+            }
+            val sharedPath = "${ArchSharedFolders.HOME_STORAGE}/Download/${sharedFile.name}"
+            assertThrows(IOException::class.java) { transfer.read('f', sharedPath, 0, 0, 16) }
+            val binding = ArchSharedFolders.Binding(shared, ArchSharedFolders.HOME_STORAGE)
+            val mountedTransfer = GuestGraphicsTransfer(root, temp, shared, androidFolders = listOf(binding))
+            assertArrayEquals(payload, mountedTransfer.read('f', sharedPath, 0, 0, 16))
+
             val file = File(root, "image").apply { writeBytes(payload) }
             assertArrayEquals(byteArrayOf(2, 3), transfer.read('f', "/image", 1, 2, 16))
             assertTrue(file.exists())

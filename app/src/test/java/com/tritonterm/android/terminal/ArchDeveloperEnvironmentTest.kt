@@ -10,6 +10,96 @@ import org.junit.Test
 
 class ArchDeveloperEnvironmentTest {
     @Test
+    fun androidFoldersMigrateOldLinksIntoOneSharedMount() {
+        withSharedFolders { home, storage, config, runScript ->
+            val oldStorage = ArchSharedFolders.GUEST_STORAGE
+            for ((name, target) in mapOf("Android" to oldStorage, "Downloads" to "$oldStorage/Download",
+                "DCIM" to "$oldStorage/DCIM")) {
+                Files.createSymbolicLink(File(home, name).toPath(), Paths.get(target))
+            }
+            File(storage, "DCIM").mkdir()
+            Files.createDirectories(config.toPath().parent)
+            config.writeText("XDG_DOWNLOAD_DIR=\"${'$'}HOME/Downloads\"\n")
+
+            val bindings = ArchSharedFolders.prepareBindings(home.toPath().parent.parent.toFile(), storage)
+                .associate { it.guest to it.host }
+
+            assertEquals(mapOf(oldStorage to storage, ArchSharedFolders.HOME_STORAGE to storage), bindings)
+            assertTrue(File(storage, "Download").isDirectory)
+            assertTrue(File(storage, "DCIM").isDirectory)
+            for (name in listOf("Android", "Downloads", "DCIM")) {
+                assertFalse(Files.exists(File(home, name).toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            }
+
+            // A host symlink substitutes for a bind in this Fish-only fixture.
+            Files.createSymbolicLink(File(home, "Shared").toPath(), storage.toPath())
+            runScript()
+
+            assertEquals(
+                listOf("DOWNLOAD:Download", "DOCUMENTS:Documents", "PICTURES:Pictures", "MUSIC:Music", "VIDEOS:Movies")
+                    .map { mapping ->
+                        val (key, folder) = mapping.split(':')
+                        "XDG_${key}_DIR=\"${'$'}HOME/Shared/$folder\""
+                    },
+                config.readLines()
+            )
+        }
+    }
+
+    @Test
+    fun androidFoldersPreserveExistingHomeFoldersAndXdgSettings() {
+        withSharedFolders { home, storage, config, runScript ->
+            val downloads = File(home, "Downloads").apply { mkdir() }
+            val shared = File(home, "Shared").apply { mkdir() }
+            File(downloads, "private.txt").writeText("private")
+            val brokenPicturesLink = File(home, "Pictures").toPath()
+            val customPictures = File(home, "custom pictures").toPath()
+            Files.createSymbolicLink(brokenPicturesLink, customPictures)
+
+            val bindings = ArchSharedFolders.prepareBindings(home.toPath().parent.parent.toFile(), storage)
+            assertEquals(listOf(ArchSharedFolders.GUEST_STORAGE), bindings.map { it.guest })
+            assertTrue(shared.isDirectory)
+            assertEquals("private", File(downloads, "private.txt").readText())
+            assertEquals(customPictures, Files.readSymbolicLink(brokenPicturesLink))
+
+            val custom = "# My places\n\nXDG_DOWNLOAD_DIR=\"${'$'}HOME/Downloads\"\n"
+            Files.createDirectories(config.toPath().parent)
+            config.writeText(custom)
+            runScript()
+
+            val migrated = config.readText()
+            assertTrue(migrated.startsWith(custom))
+            assertTrue(migrated.contains("XDG_VIDEOS_DIR=\"${File(storage, "Movies")}\""))
+            runScript()
+            assertEquals(migrated, config.readText())
+        }
+    }
+
+    private fun withSharedFolders(check: (File, File, File, () -> Unit) -> Unit) {
+        val fixture = Files.createTempDirectory("tritonterm-shared-folders").toFile()
+        try {
+            val home = File(fixture, "root/home/triton").apply { mkdirs() }
+            val storage = File(fixture, "android storage").apply { mkdir() }
+            val config = File(fixture, "xdg config")
+            val script = File("src/main/assets/tritonterm-shared-folders.fish").absolutePath
+            check(home, storage, File(config, "user-dirs.dirs")) {
+                val process = ProcessBuilder("fish", "--no-config", script, storage.absolutePath)
+                    .redirectErrorStream(true)
+                    .apply {
+                        environment()["HOME"] = home.absolutePath
+                        environment()["XDG_CONFIG_HOME"] = config.absolutePath
+                    }
+                    .start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                assertEquals(output, 0, process.waitFor())
+                assertTrue(output, output.isEmpty())
+            }
+        } finally {
+            fixture.deleteRecursively()
+        }
+    }
+
+    @Test
     fun elioPreviewsPreserveTheInstalledFishIntegration() {
         checkElioWrapper(integrationInstalled = true)
     }
