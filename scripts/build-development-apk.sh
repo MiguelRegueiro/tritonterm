@@ -16,7 +16,7 @@ fi
 # Local development builds keep one private signing key across rebuilds.
 export TRITONTERM_ARCH_ROOTFS_VERSION="${TRITONTERM_ARCH_ROOTFS_VERSION:-2026.11.15.1}"
 export TRITONTERM_ARCH_ROOTFS_RELEASE_TAG="${TRITONTERM_ARCH_ROOTFS_RELEASE_TAG:-arch-rootfs-2026.11.15.1-rc.56}"
-export TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL="${TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL:-https://github.com/MiguelRegueiro/tritonterm-releases/releases/download/$TRITONTERM_ARCH_ROOTFS_RELEASE_TAG}"
+export TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL="${TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL:-https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/download/$TRITONTERM_ARCH_ROOTFS_RELEASE_TAG}"
 
 java_major=""
 if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then

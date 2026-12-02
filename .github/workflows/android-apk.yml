@@ -57,7 +57,7 @@ jobs:
           IS_STABLE_RELEASE: ${{ github.event_name == 'push' }}
         run: |
           set -euo pipefail
-          releases="$(gh release list --repo MiguelRegueiro/tritonterm-releases --limit 100 \
+          releases="$(gh release list --repo MiguelRegueiro/tritonterm-linux-images --limit 100 \
             --json tagName,isPrerelease,publishedAt)"
           if [[ "$IS_STABLE_RELEASE" == true ]]; then
             rootfs_tag="$(jq -r '[.[] | select(.tagName | test("^arch-rootfs-[0-9].*$")) | select(.isPrerelease == false)] | sort_by(.publishedAt) | last | .tagName // empty' <<< "$releases")"
@@ -102,7 +102,7 @@ jobs:
         env:
           TRITONTERM_ARCH_ROOTFS_VERSION: ${{ steps.image.outputs.version }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_TAG: ${{ steps.image.outputs.tag }}
-          TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-releases/releases/download/${{ steps.image.outputs.tag }}
+          TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/download/${{ steps.image.outputs.tag }}
         run: ./scripts/build-apk.sh
 
       - name: Allocate a monotonically increasing Android version code
@@ -118,7 +118,7 @@ jobs:
           TRITONTERM_ANDROID_KEY_PASSWORD: ${{ secrets.TRITONTERM_ANDROID_KEY_PASSWORD }}
           TRITONTERM_ARCH_ROOTFS_VERSION: ${{ steps.image.outputs.version }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_TAG: ${{ steps.image.outputs.tag }}
-          TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-releases/releases/download/${{ steps.image.outputs.tag }}
+          TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/download/${{ steps.image.outputs.tag }}
           TRITONTERM_ANDROID_RELEASE_TAG: ${{ github.ref_name }}
         run: ./scripts/build-stable-apk.sh
 

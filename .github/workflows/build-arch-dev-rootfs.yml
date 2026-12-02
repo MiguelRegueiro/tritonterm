@@ -18,58 +18,9 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
-  build-android-proot-test-binary:
-    # Google's pinned NDK r27c host tools run on x86_64. Build only the small
-    # embedded Android test executable here; rootfs construction remains native ARM.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    outputs:
-      artifact_id: ${{ steps.upload-test-binary.outputs.artifact-id }}
-    steps:
-      - name: Check out build recipes
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-
-      - name: Install Android PRoot build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes binutils build-essential curl file make python3 unzip
-
-      - name: Prepare the pinned Android PRoot toolchain
-        run: |
-          git -c url.https://github.com/.insteadOf=git@github.com: \
-            -C third_party/oonid-pr submodule update --init vendor/samba
-          test "$(git -C third_party/oonid-pr/vendor/samba rev-parse HEAD)" = 2f8dfde1210395175e726455bdb63a7b97245a72
-          ./scripts/prepare-proot-source.sh
-          if ! command -v rustup >/dev/null 2>&1; then
-            curl --fail --location --proto '=https' --tlsv1.2 https://sh.rustup.rs --output "$RUNNER_TEMP/rustup-init.sh"
-            sh "$RUNNER_TEMP/rustup-init.sh" -y --no-modify-path --default-toolchain none --profile minimal
-          fi
-          "$HOME/.cargo/bin/rustup" toolchain install 1.98.0 --profile minimal --no-self-update
-          "$HOME/.cargo/bin/rustup" target add aarch64-linux-android --toolchain 1.98.0
-          # Upstream downloads NDK r27c and validates its pinned SHA-256.
-          bash third_party/oonid-pr/scripts/build.sh --arch=arm64
-
-      - name: Build embedded Android PRoot test binary
-        run: |
-          (cd third_party/oonid-pr/src/proot-integration-test && \
-            "$HOME/.cargo/bin/cargo" +1.98.0 build --target aarch64-linux-android --release --locked)
-
-      - name: Upload embedded Android PRoot test binary
-        id: upload-test-binary
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: proot-integration-test-aarch64-android
-          path: third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release/proot-integration-test
-          if-no-files-found: error
-          retention-days: 1
-
   build-rootfs:
-    needs: build-android-proot-test-binary
     # RCs come from main. Stable images can only be cut from the production branch.
     if: >-
       github.event_name == 'workflow_dispatch' &&
@@ -87,9 +38,9 @@ jobs:
       - name: Install host image tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential curl gnupg libarchive-tools libtalloc-dev openssl pkg-config
+          sudo apt-get install --yes build-essential clang-18 curl gnupg libarchive-tools libtalloc-dev lld-18 openssl pkg-config unzip
 
-      - name: Initialize the pinned PRoot talloc source
+      - name: Initialize the pinned PRoot sources
         run: |
           git -c url.https://github.com/.insteadOf=git@github.com: \
             -C third_party/oonid-pr submodule update --init vendor/samba
@@ -97,19 +48,7 @@ jobs:
           git -C third_party/oonid-pr submodule update --init vendor/bionic
           test "$(git -C third_party/oonid-pr/vendor/bionic rev-parse HEAD)" = 731631f300090436d7f5df80d50b6275c8c60a93
 
-      - name: Download embedded Android PRoot test binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: proot-integration-test-aarch64-android
-          path: third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release
-
-      - name: Delete transient PRoot test artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ needs.build-android-proot-test-binary.outputs.artifact_id }}
-        run: gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}"
-
-      - name: Prepare the pinned native PRoot test toolchain
+      - name: Prepare the pinned PRoot test toolchain
         run: |
           if ! command -v rustup >/dev/null 2>&1; then
             curl --fail --location --proto '=https' --tlsv1.2 https://sh.rustup.rs --output "$RUNNER_TEMP/rustup-init.sh"
@@ -119,11 +58,40 @@ jobs:
           "$HOME/.cargo/bin/rustup" toolchain install 1.98.0 --profile minimal --no-self-update
           "$HOME/.cargo/bin/rustup" target add aarch64-linux-android --toolchain 1.98.0
 
+      - name: Build embedded Android PRoot test binary on ARM64
+        run: |
+          set -euo pipefail
+          # The pinned NDK ships x86_64 host tools. Use its Android libraries and
+          # compiler runtime with the ARM runner's native Clang and LLD instead.
+          ndk_zip="$RUNNER_TEMP/android-ndk-r27c-linux.zip"
+          curl --fail --location --proto '=https' --retry 3 \
+            https://dl.google.com/android/repository/android-ndk-r27c-linux.zip --output "$ndk_zip"
+          printf '%s  %s\n' 59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc "$ndk_zip" |
+            sha256sum --check
+          ndk_path=android-ndk-r27c/toolchains/llvm/prebuilt/linux-x86_64
+          unzip -q "$ndk_zip" "$ndk_path/sysroot/*" "$ndk_path/lib/clang/18/*" -d "$RUNNER_TEMP"
+          ndk="$RUNNER_TEMP/$ndk_path"
+          linker="$RUNNER_TEMP/tritonterm-android-linker"
+          cat > "$linker" <<EOF
+          #!/bin/sh
+          exec /usr/bin/clang-18 --target=aarch64-linux-android28 --sysroot="$ndk/sysroot" \
+            -resource-dir "$ndk/lib/clang/18" --ld-path=/usr/bin/ld.lld-18 "\$@"
+          EOF
+          chmod 0755 "$linker"
+          (
+            cd third_party/oonid-pr/src/proot-integration-test
+            CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$linker" \
+              "$HOME/.cargo/bin/cargo" +1.98.0 build --target aarch64-linux-android --release --locked
+          )
+          readelf -h third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release/proot-integration-test |
+            grep 'Machine:.*AArch64'
+          readelf -l third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release/proot-integration-test |
+            grep 'Requesting program interpreter: /system/bin/linker64'
+
       - name: Build native PRoot login test binaries
         run: |
           test "$(git -C third_party/oonid-pr rev-parse HEAD)" = 7029b1fe8fa84d64339cabe38f9c5be2ea2ae7ac
           ./scripts/prepare-proot-source.sh
-          chmod 0755 third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release/proot-integration-test
           test -x third_party/oonid-pr/src/proot-integration-test/target/aarch64-linux-android/release/proot-integration-test
           "$HOME/.cargo/bin/cargo" +1.98.0 test --manifest-path third_party/oonid-pr/src/pr-cli/Cargo.toml --locked
           install -D -m 0644 \
@@ -187,9 +155,6 @@ jobs:
           set -euo pipefail
           output_dir="$GITHUB_WORKSPACE/dist/arch-rootfs"
           archive="$output_dir/tritonterm-archlinuxarm-aarch64-${ROOTFS_VERSION}.tar.gz"
-          test -s "$archive"
-          test -s "$archive.manifest"
-          test -s "$archive.manifest.sig"
 
           license_dir="$RUNNER_TEMP/rootfs-release-licenses"
           mkdir -p "$license_dir"
@@ -205,14 +170,20 @@ jobs:
             -czf "$output_dir/tritonterm-rootfs-licenses-${ROOTFS_VERSION}.tar.gz" \
             -C "$license_dir" .
           cp app/src/main/assets/tritonterm-rootfs-release-key.pem "$output_dir/"
-          (cd "$output_dir" && sha256sum -- * > SHA256SUMS)
-
-          while IFS= read -r -d '' asset; do
+          assets=(
+            "$archive"
+            "$archive.manifest"
+            "$archive.manifest.sig"
+            "$output_dir/tritonterm-rootfs-release-key.pem"
+            "$output_dir/tritonterm-rootfs-licenses-${ROOTFS_VERSION}.tar.gz"
+            "$output_dir/package-licenses-${ROOTFS_VERSION}.csv"
+          )
+          for asset in "${assets[@]}"; do
             if [[ ! -s "$asset" ]]; then
               printf 'Refusing to upload empty release asset: %s\n' "${asset##*/}" >&2
               exit 1
             fi
-          done < <(find "$output_dir" -maxdepth 1 -type f -print0)
+          done
 
           if [[ "$RELEASE_CHANNEL" == rc ]]; then
             release_tag="arch-rootfs-${ROOTFS_VERSION}-rc.${GITHUB_RUN_NUMBER}"
@@ -223,13 +194,19 @@ jobs:
             prerelease_flag=()
             release_title="Arch Linux ARM ${ROOTFS_VERSION}"
           fi
-          gh release create "$release_tag" "$output_dir"/* \
-            --repo MiguelRegueiro/tritonterm-releases \
+          notes="$RUNNER_TEMP/rootfs-release-notes.md"
+          cat > "$notes" <<EOF
+          Signed Arch Linux ARM userspace image \`$ROOTFS_VERSION\` for [TritonTerm](https://github.com/MiguelRegueiro/tritonterm). Downloaded automatically during setup.
+
+          Built using TritonTerm commit [\`${GITHUB_SHA:0:7}\`](https://github.com/MiguelRegueiro/tritonterm/commit/$GITHUB_SHA).
+          EOF
+          gh release create "$release_tag" "${assets[@]}" \
+            --repo MiguelRegueiro/tritonterm-linux-images \
             --target main \
             "${prerelease_flag[@]}" \
             --title "$release_title" \
-            --notes "Signed TritonTerm Arch Linux ARM rootfs ${ROOTFS_VERSION}. Built from ${GITHUB_SHA}. Verify the manifest signature before use."
-          printf 'Published release: https://github.com/MiguelRegueiro/tritonterm-releases/releases/tag/%s\n' \
+            --notes-file "$notes"
+          printf 'Published release: https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/tag/%s\n' \
             "$release_tag" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing material
