@@ -30,7 +30,7 @@ For Arch guest sessions, the pinned `pr-cli` login patch forwards the Android-se
 
 ## All native libraries packaged in the APK
 
-There are 16 native libraries in the universal APK: three TritonTerm PRoot executables, the experimental ARM64 chroot-ng executable, and three Android libraries for each ABI. The TritonTerm PTY helper passes measured pixel dimensions to clients using the Linux window-size ioctl. AndroidX Graphics Path is resolved from its pinned Gradle coordinate. [`apk-native-libraries.sha256`](../scripts/apk-build-steps/apk-native-libraries.sha256) records each library as extracted from the APK, and [`scripts/apk-build-steps/verify-apk-libraries.sh`](../scripts/apk-build-steps/verify-apk-libraries.sh) checks both the set and each hash after every APK build.
+There are 16 native libraries in the universal APK: three TritonTerm PRoot executables, the ARM64 chroot-ng executable, and three Android libraries for each ABI. The TritonTerm PTY helper passes measured pixel dimensions to clients using the Linux window-size ioctl. AndroidX Graphics Path is resolved from its pinned Gradle coordinate. [`apk-native-libraries.sha256`](../scripts/apk-build-steps/apk-native-libraries.sha256) records each library as extracted from the APK, and [`scripts/apk-build-steps/verify-apk-libraries.sh`](../scripts/apk-build-steps/verify-apk-libraries.sh) checks both the set and each hash after every APK build.
 
 The app builds the local [terminal-view](../terminal-view) and
 [terminal-emulator](../terminal-emulator) modules from source. They derive from
@@ -72,10 +72,10 @@ The runtime ELF files must exist in Android's extracted `nativeLibraryDir` becau
 The terminal renderer and input UI depend only on `TerminalBackend`. `ArchLinuxArmBootstrap.kt` handles download and signature verification; `ArchLinuxArmInstaller.kt` owns the explicit noninteractive `ProcessBuilder` install and keyring commands; `TerminalSessionController.kt` launches only the interactive Arch shell after setup succeeds.
 
 
-## Optional local chroot-ng experiment
+## chroot-ng runtime
 
-The optional backend additionally packages `libchroot-ng.so` from
+TritonTerm packages `libchroot-ng.so` from
 `third_party/fake-chroot-ng`, Apache-2.0, with its pinned revision and local
 metadata adapter. Build it with `scripts/chroot-ng/build-chroot-ng-runtime.sh`; selection,
-tests and limits are documented in [chroot-ng troubleshooting](troubleshooting.md#experimental-chroot-ng-backend).
+tests and limits are documented in [chroot-ng troubleshooting](troubleshooting.md#switch-arch-runtimes).
 The existing PRoot engine remains present for setup and fallback.

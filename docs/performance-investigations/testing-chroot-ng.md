@@ -1,6 +1,6 @@
 # Experimental chroot-ng backend
 
-For the current backend controls and log collection, see [troubleshooting](../troubleshooting.md#experimental-chroot-ng-backend). The notes below record experimental builds and their results.
+For the current backend controls and log collection, see [troubleshooting](../troubleshooting.md#switch-arch-runtimes). The notes below record experimental builds and their results.
 
 This local experiment adds fake-chroot-ng alongside PRoot. Source changes are
 tracked locally; test APKs use the persistent local development signer. It is a compatibility/performance candidate, not a claim of a

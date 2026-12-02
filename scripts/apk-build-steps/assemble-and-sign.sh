@@ -49,9 +49,7 @@ sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 apksigner="$(find "$sdk_root/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner -print 2>/dev/null | sort -V | tail -n 1 || true)"
 [[ -x "$apksigner" ]] || { printf 'Android SDK apksigner is missing under %s.\n' "$sdk_root" >&2; exit 2; }
 
-"$script_dir/prepare-gradle.sh" \
-    -Ptritonterm.defaultArchRuntime="${TRITONTERM_ANDROID_DEFAULT_ARCH_RUNTIME:-proot}" \
-    ":app:$assemble"
+"$script_dir/prepare-gradle.sh" ":app:$assemble"
 
 apk="$project_root/app/build/outputs/apk/$variant/app-$variant.apk"
 [[ -s "$apk" ]] || { printf 'Gradle did not produce the signed %s APK.\n' "$variant" >&2; exit 1; }

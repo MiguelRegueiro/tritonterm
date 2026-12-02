@@ -19,8 +19,11 @@ Use **Executable access** to diagnose file mode and execution failures. Use **Pa
 3. Use **Copy all** twice with new output between copies. Confirm it includes scrollback and the new line. Clear history with `printf '\e[3J\e[2J\e[Hfresh-content\n'`, then check that copying omits the cleared output. Open a replacement shell and check that **Copy all** uses its transcript.
 4. Check **Ctrl+Shift+C** and **Ctrl+Shift+V** with the built-in and physical keyboards. Run `sleep 30` and confirm plain **Ctrl+C** interrupts it.
 
-## Experimental chroot-ng backend
+## Switch Arch runtimes
 
-In **Config**, set `arch_runtime chroot-ng`, then force-stop and reopen the app. Set `arch_runtime proot` to switch back. Switching engines preserves the Arch installation. Setup uses PRoot in either case.
+Interactive Arch sessions default to chroot-ng. Older configs may already contain `arch_runtime proot`.
+In **Config**, comment out that line to use the app default, or set `arch_runtime chroot-ng` to select it explicitly.
+To use PRoot, set `arch_runtime proot`. Force-stop and reopen TritonTerm after changing the setting.
+Both runtimes use the same installed Arch environment. Initial setup uses PRoot.
 
 On an APK with profiling support, run `fish /tmp/tritonterm-profile.fish` inside Arch to collect timings. See the [profiling notes](performance-investigations/chroot-ng-profiling.md) and [backend experiments](performance-investigations/testing-chroot-ng.md) for reproduction commands, counter definitions, and historical results.

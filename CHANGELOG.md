@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- chroot-ng is now the default for Arch sessions. PRoot remains available in Config.
+
 ## [1.1.0]
 
 ### Added

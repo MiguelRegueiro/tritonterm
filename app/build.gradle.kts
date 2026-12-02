@@ -17,7 +17,9 @@ require(androidApplicationIdSuffix.isEmpty() ||
     Regex("\\.[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*").matches(androidApplicationIdSuffix)) {
     "tritonterm.androidApplicationIdSuffix must be empty or a dotted Android application ID suffix"
 }
-val defaultArchRuntime = providers.gradleProperty("tritonterm.defaultArchRuntime").orElse("proot").get()
+val defaultArchRuntime = providers.gradleProperty("tritonterm.defaultArchRuntime")
+    .orElse(providers.environmentVariable("TRITONTERM_ANDROID_DEFAULT_ARCH_RUNTIME").filter { it.isNotEmpty() })
+    .orElse("chroot-ng").get()
 require(defaultArchRuntime in setOf("proot", "chroot-ng")) { "Unsupported default Arch runtime" }
 fun buildConfigString(value: String) = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 

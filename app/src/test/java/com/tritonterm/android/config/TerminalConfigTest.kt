@@ -1,5 +1,6 @@
 package com.tritonterm.android.config
 
+import com.tritonterm.android.BuildConfig
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -8,6 +9,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TerminalConfigTest {
+    @Test
+    fun newConfigUsesBuildDefaultWithoutPinningTheRuntime() {
+        val file = temporaryConfig()
+        try {
+            assertEquals(BuildConfig.DEFAULT_ARCH_RUNTIME, TerminalConfig.loadOrCreate(file).archRuntime)
+            assertFalse(file.readLines().any { it.startsWith("arch_runtime ") })
+            assertEquals(BuildConfig.DEFAULT_ARCH_RUNTIME, TerminalConfig.loadOrCreate(file).archRuntime)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun existingProotConfigKeepsItsRuntimeOnUpgrade() {
+        val oldConfig = "# config_version 11\narch_runtime proot\nfont_size 36\n"
+        val file = temporaryConfig(oldConfig)
+        try {
+            assertEquals("proot", TerminalConfig.loadOrCreate(file).archRuntime)
+            assertEquals(oldConfig, file.readText())
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
     @Test
     fun selectsAndPersistsArchRuntime() {
         for (runtime in listOf("proot", "chroot-ng")) {
@@ -217,8 +242,10 @@ class TerminalConfigTest {
         customFile.parentFile?.deleteRecursively()
     }
 
-    private fun temporaryConfig(contents: String): File {
+    private fun temporaryConfig(contents: String? = null): File {
         val directory = Files.createTempDirectory("tritonterm-terminal-config").toFile()
-        return File(directory, "tritonterm.conf").apply { writeText(contents) }
+        return File(directory, "tritonterm.conf").apply {
+            if (contents != null) writeText(contents)
+        }
     }
 }

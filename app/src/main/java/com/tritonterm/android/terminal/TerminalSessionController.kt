@@ -353,7 +353,7 @@ internal class AndroidShellBackend : TerminalBackend {
     }
 }
 
-/** Launches the downloaded Arch Linux ARM rootfs through the bundled Android PRoot runtime. */
+/** Launches the installed Arch Linux ARM environment through the configured runtime. */
 internal class ArchLinuxArmBackend : TerminalBackend {
     private fun performanceStatsEnabled() = BuildConfig.DEBUG || BuildConfig.VERSION_NAME.contains("-exp.")
 

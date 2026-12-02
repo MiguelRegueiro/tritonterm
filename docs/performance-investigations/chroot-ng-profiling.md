@@ -1,6 +1,6 @@
 # Phone execution profiling
 
-For the current backend controls and log collection, see [troubleshooting](../troubleshooting.md#experimental-chroot-ng-backend). The notes below record experimental builds and their results.
+For the current backend controls and log collection, see [troubleshooting](../troubleshooting.md#switch-arch-runtimes). The notes below record experimental builds and their results.
 
 This instrumentation build collects evidence; it does not introduce another
 performance optimization. Install the locally signed exp.33 APK over exp.32,

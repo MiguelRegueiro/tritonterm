@@ -130,8 +130,10 @@ internal data class TerminalConfig(
     val cursorTextColor: String = "#111111",
     val cursorBeamThickness: Double = 3.5,
     val cursorUnderlineThickness: Double = 2.0,
-    val archRuntime: String = BuildConfig.DEFAULT_ARCH_RUNTIME
+    private val archRuntimeOverride: String? = null
 ) {
+    val archRuntime: String get() = archRuntimeOverride ?: BuildConfig.DEFAULT_ARCH_RUNTIME
+
     fun typeface(context: Context): Typeface = when (fontFamily) {
         "Hack Nerd Font Mono" -> context.resources.getFont(R.font.hack_nerd_font_mono_regular)
         "JetBrainsMono Nerd Font" -> context.resources.getFont(R.font.jetbrains_mono_nerd_font_regular)
@@ -159,8 +161,9 @@ internal data class TerminalConfig(
         add("# cursor_beam_thickness and cursor_underline_thickness: pixels at 32 px font size; scale with zoom")
         add("# Supported map actions: copy_to_clipboard, paste_from_clipboard, send_key esc, send_key ctrl+c, send_key f13, send_key f14, send_text all \\x03")
         add("# Conditional maps support Kitty syntax: map --when-focus-on var:name chord action")
-        add("# arch_runtime: proot or chroot-ng (experimental); force stop and reopen after changing")
-        add("arch_runtime $archRuntime")
+        add("# arch_runtime accepts chroot-ng or proot. Leave it commented to use the app default.")
+        add("# Force stop and reopen after changing arch_runtime.")
+        add(archRuntimeOverride?.let { "arch_runtime $it" } ?: "# arch_runtime $archRuntime")
         add("font_family $fontFamily")
         add("font_size $fontSize")
         add("cursor_shape $cursorShape")
@@ -189,7 +192,7 @@ internal data class TerminalConfig(
                 loaded.fontFamily == "Noto Sans Mono" && loaded.fontSize == 28 &&
                 loaded.keyBindings.isUntouchedDefaultSet()
             ) {
-                val migrated = TerminalConfig(archRuntime = loaded.archRuntime)
+                val migrated = TerminalConfig(archRuntimeOverride = loaded.archRuntimeOverride)
                 file.writeText(migrated.encode())
                 return migrated
             }
@@ -197,7 +200,7 @@ internal data class TerminalConfig(
             if (loaded.fontFamily in setOf("JetBrainsMono Nerd Font", "Hack Nerd Font Mono") &&
                 loaded.fontSize == 28 && loaded.keyBindings.isUntouchedDefaultSet()
             ) {
-                val migrated = TerminalConfig(archRuntime = loaded.archRuntime)
+                val migrated = TerminalConfig(archRuntimeOverride = loaded.archRuntimeOverride)
                 file.writeText(migrated.encode())
                 return migrated
             }
@@ -302,7 +305,7 @@ internal data class TerminalConfig(
         }
 
         fun parse(text: String): ConfigParseResult {
-            var archRuntime = BuildConfig.DEFAULT_ARCH_RUNTIME
+            var archRuntimeOverride: String? = null
             var fontFamily = "Noto Sans Mono"
             var fontSize = 32
             var cursorShape = "beam"
@@ -325,7 +328,7 @@ internal data class TerminalConfig(
                         if (value !in setOf("proot", "chroot-ng")) {
                             return ConfigParseResult(null, "Line ${index + 1}: arch_runtime must be proot or chroot-ng.")
                         }
-                        archRuntime = value
+                        archRuntimeOverride = value
                     }
                     "map" -> {
                         hasMapDirectives = true
@@ -386,7 +389,7 @@ internal data class TerminalConfig(
             }
             return ConfigParseResult(
                 TerminalConfig(
-                    archRuntime = archRuntime,
+                    archRuntimeOverride = archRuntimeOverride,
                     fontFamily = fontFamily,
                     fontSize = fontSize,
                     keyBindings = if (hasMapDirectives) keyBindings else defaultTerminalKeyBindings,
