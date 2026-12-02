@@ -79,7 +79,25 @@ if [[ ! "$TRITONTERM_ANDROID_VERSION_CODE" =~ ^[1-9][0-9]{0,8}$ ]] ||
     printf 'Testing version code must be a positive integer above %s, with at most nine digits.\n' "$last_code" >&2
     exit 2
 fi
-printf '%s\n' "$TRITONTERM_ANDROID_VERSION_CODE" > "$counter"
-export TRITONTERM_ANDROID_VERSION_NAME="$TRITONTERM_ARCH_ROOTFS_VERSION.$TRITONTERM_ANDROID_VERSION_CODE"
+
+build_number_file="$state_dir/testing-build-number"
+last_build=0
+if [[ -f "$build_number_file" ]]; then
+    last_build="$(<"$build_number_file")"
+fi
+[[ "$last_build" =~ ^(0|[1-9][0-9]{0,8})$ ]] || {
+    printf 'Invalid Testing build number in %s.\n' "$build_number_file" >&2
+    exit 2
+}
+build_number=$((last_build + 1))
+while [[ -e "$project_root/dist/tritonterm-testing-$TRITONTERM_ARCH_ROOTFS_VERSION-$build_number.apk" ]]; do
+    build_number=$((build_number + 1))
+done
+
+printf '%s\n' "$TRITONTERM_ANDROID_VERSION_CODE" > "$counter.tmp"
+mv -f -- "$counter.tmp" "$counter"
+printf '%s\n' "$build_number" > "$build_number_file.tmp"
+mv -f -- "$build_number_file.tmp" "$build_number_file"
+export TRITONTERM_ANDROID_VERSION_NAME="$TRITONTERM_ARCH_ROOTFS_VERSION-$build_number"
 "$project_root/scripts/apk-build-steps/prepare-gradle.sh" :app:testDebugUnitTest
 exec "$project_root/scripts/apk-build-steps/assemble-and-sign.sh" --testing

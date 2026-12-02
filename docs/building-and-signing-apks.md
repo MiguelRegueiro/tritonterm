@@ -8,7 +8,7 @@ Use the [build requirements](../README.md#build-testing-apk) and run this comman
 ./scripts/build-testing-apk.sh
 ```
 
-The script installs Gradle if needed, runs the app unit tests, and verifies the APK signature and native libraries. It writes `dist/tritonterm-testing-<version>.apk`. Android shows **TritonTerm Testing** with a blue launcher icon. Its package ID is `com.tritonterm.android.testing`, so it installs alongside the official app with separate settings and Arch data.
+The script installs Gradle if needed, runs the app unit tests, and verifies the APK signature and native libraries. It writes `dist/tritonterm-testing-<image-version>-<build-number>.apk`. The build number counts builds on that machine. Android shows **TritonTerm Testing** with a blue launcher icon. Its package ID is `com.tritonterm.android.testing`, so it installs alongside the official app with separate settings and Arch data.
 
 ### Signing and updates
 

@@ -35,7 +35,7 @@ See the [changelog](CHANGELOG.md) for what changed in each release.
 ./scripts/build-testing-apk.sh
 ```
 
-The script runs the unit tests and writes `dist/tritonterm-testing-<version>.apk`. TritonTerm Testing installs alongside the official app with its own Arch environment.
+The script runs the unit tests and writes `dist/tritonterm-testing-<image-version>-<build-number>.apk`. TritonTerm Testing installs alongside the official app with its own Arch environment.
 
 See [Building and signing APKs](docs/building-and-signing-apks.md) for phone testing and release builds.
 
