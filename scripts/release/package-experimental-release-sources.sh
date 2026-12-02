@@ -187,7 +187,7 @@ toolchain and documentation license notices, are included in the license bundle.
 
 The Android application and both local Termux-derived modules,
 `terminal-emulator` and `terminal-view`, are in this archive. The upstream
-revision and local changes are described in `docs/native-runtime.md`.
+revision and local changes are described in `docs/native-binaries-and-licenses.md`.
 The combined app source is licensed under GPLv3-only in `LICENSE` and `COPYING`;
 the Termux module exceptions and notices remain in `terminal-emulator/LICENSE.md`.
 The APK's Bouncy Castle 1.80.2 license and Apache-2.0 notice for its modified BZIP2
@@ -203,7 +203,7 @@ is included at `third_party/oonid-pr/vendor/samba/lib/talloc` from Samba commit
 is not needed by the build and is intentionally omitted.
 
 Build steps, toolchain versions, binary hashes, and license details are in
-`docs/native-runtime.md`. The corresponding license texts are in
+`docs/native-binaries-and-licenses.md`. The corresponding license texts are in
 `app/src/main/assets/licenses/runtime/`. AndroidX Graphics Path and Termux JNI
 artifacts are unmodified Apache-2.0 binaries; their source projects and exact
 artifact hashes are documented there.

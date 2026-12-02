@@ -1,4 +1,4 @@
-<h1 align="left"><img src="assets/branding/triton-trident.png" height="70" alt="TritonTerm trident" align="absmiddle" />&nbsp; TritonTerm</h1>
+<h1 align="left"><img src="assets/branding/triton-trident.png" height="70" alt="TritonTerm trident" align="absmiddle" /> TritonTerm</h1>
 
 Batteries-included terminal for Android.
 
@@ -12,9 +12,11 @@ Batteries-included terminal for Android.
 
 ## Install
 
+Requires Android 9 or later. The Arch environment requires an ARM64 device and several gigabytes of free storage.
+
 1. Download and install the [latest TritonTerm APK](https://github.com/MiguelRegueiro/tritonterm/releases/latest/download/tritonterm.apk).
-2. Open TritonTerm and choose **Install Arch**.
-3. Keep the app open while it downloads and verifies the Linux image. The first install needs several gigabytes of free storage.
+2. Open TritonTerm and choose **Install Arch Linux ARM**.
+3. Keep the app open while it downloads, verifies, and installs the Linux image.
 
 The Arch environment is stored in app-private data. App updates preserve it. Uninstalling TritonTerm removes it.
 
@@ -34,6 +36,8 @@ See the [changelog](CHANGELOG.md) for what changed in each release.
 ```
 
 The script runs the unit tests and writes `dist/tritonterm-testing-<version>.apk`. TritonTerm Testing installs alongside the official app with its own Arch environment.
+
+See [Building and signing APKs](docs/building-and-signing-apks.md) for phone testing and release builds.
 
 ## License
 

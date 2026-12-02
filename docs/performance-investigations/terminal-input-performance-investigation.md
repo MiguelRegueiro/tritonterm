@@ -283,7 +283,7 @@ prompt means Starship alone does not explain the general symptom.
 ## Starship timing evidence
 
 The normal prompt is configured in
-[`scripts/arch-image/starship.toml`](../scripts/arch-image/starship.toml). It
+[`scripts/arch-image/starship.toml`](../../scripts/arch-image/starship.toml). It
 includes Git branch/status and language runtime modules, including Rust.
 
 `env STARSHIP_LOG=trace starship timings` produced these results:
@@ -389,12 +389,12 @@ the per-capture counts with their capture phases and lifecycle events in mind.
 
 Relevant code is in the vendored terminal emulator:
 
-- [`TerminalSession.java`](../terminal-emulator/src/main/java/com/termux/terminal/TerminalSession.java)
+- [`TerminalSession.java`](../../terminal-emulator/src/main/java/com/termux/terminal/TerminalSession.java)
   keeps a 4 KiB terminal-to-process byte queue. `write()` enqueues input, and a
   dedicated `TermSessionOutputWriter` thread drains it to the PTY.
 - PTY output is read separately, queued, then parsed/updated on the Android
   main thread with a bounded 16 KiB message budget.
-- [`TerminalTrace.java`](../terminal-emulator/src/main/java/com/termux/terminal/TerminalTrace.java)
+- [`TerminalTrace.java`](../../terminal-emulator/src/main/java/com/termux/terminal/TerminalTrace.java)
   supplies opt-in Android trace markers. Existing markers include keyboard
   delivery, input enqueue, PTY write/read, PTY read enqueue, PTY parse/update,
   screen callback, and terminal draw.
@@ -411,7 +411,7 @@ would enable PRoot's syscall filter. Code review of this fork found that this
 would be a no-op for performance:
 
 - TritonTerm sets `PROOT_NO_SECCOMP=1` in the Android shell environment in
-  [`TerminalSessionController.kt`](../app/src/main/java/com/tritonterm/android/terminal/TerminalSessionController.kt)
+  [`TerminalSessionController.kt`](../../app/src/main/java/com/tritonterm/android/terminal/TerminalSessionController.kt)
   and in several installer/diagnostic environments. `pr-cli` also sets it in
   `third_party/oonid-pr/src/pr-cli/src/shared.rs`.
 - In this fork, `PROOT_NO_SECCOMP` only suppresses an informational message
@@ -627,5 +627,5 @@ untranslated. A profiling run that rendered the wrong/default prompt after
 reading an untranslated config path was rejected explicitly; its timing and
 operation counts are not comparison evidence. The profiling script verifies
 prompt output and keeps rejected logs. Source and test details are in
-docs/testing-chroot-ng.md; /tmp/tritonterm-starship-validated/summary.json holds
+docs/performance-investigations/testing-chroot-ng.md; /tmp/tritonterm-starship-validated/summary.json holds
 the accepted operation-count summaries for this session.

@@ -5,7 +5,7 @@ Arch Linux ARM packages, and preservation of guest filesystem/identity behavior.
 This document records the initial source-based architectural recommendation,
 written before the chroot-ng port and phone trials. For implementation status,
 measurements and unresolved limitations, see [the experimental backend
-notes](../testing-chroot-ng.md).
+notes](testing-chroot-ng.md).
 
 ## Evidence
 

@@ -8,10 +8,10 @@ Source project: https://github.com/oonid/pr
 Upstream revision: 7029b1fe8fa84d64339cabe38f9c5be2ea2ae7ac
 TritonTerm changes: reproducible patches in scripts/proot/patches/ of the corresponding source archive
 The exact source snapshot is included in the public tritonterm-android-pr-source release archive.
-Build steps and native binary SHA-256 hashes are in docs/native-runtime.md and
+Build steps and native binary SHA-256 hashes are in docs/native-binaries-and-licenses.md and
 scripts/proot/bundled-arm64-binaries.sha256. The APK includes the local Termux-derived terminal view and emulator. Their
 source and applicable Termux license notices are documented in
-docs/native-runtime.md. The complete TritonTerm source is included in the public
+docs/native-binaries-and-licenses.md. The complete TritonTerm source is included in the public
 corresponding-source archive.
 
 `libtermux.so` is from Termux's `terminal-emulator` library (Apache-2.0), and
@@ -29,7 +29,7 @@ under Apache-2.0.
 The image build verifies the upstream Arch Linux ARM archive with the Build
 System key from the third_party/archlinuxarm-keyring Git submodule. The app
 verifies the published TritonTerm image with its bundled Ed25519 public key.
-Native dependency source/artifact revisions and per-ABI binary hashes are in docs/native-runtime.md.
+Native dependency source/artifact revisions and per-ABI binary hashes are in docs/native-binaries-and-licenses.md.
 
 The experimental libchroot-ng.so is built from sylirre/fake-chroot-ng
 (869c42b705e889a487a9503e219fedfab71f4d88), licensed under Apache-2.0.
