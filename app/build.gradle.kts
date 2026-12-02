@@ -27,6 +27,7 @@ android {
 
     defaultConfig {
         applicationId = "com.tritonterm.android"
+        manifestPlaceholders["appLabel"] = "TritonTerm"
         // Bundled Android PRoot runtime targets Android 9+.
         minSdk = 28
         targetSdk = 35
@@ -46,6 +47,12 @@ android {
             keyAlias = providers.environmentVariable("TRITONTERM_ANDROID_KEY_ALIAS").orNull
             keyPassword = providers.environmentVariable("TRITONTERM_ANDROID_KEY_PASSWORD").orNull
         }
+        create("tritontermTesting") {
+            storeFile = providers.environmentVariable("TRITONTERM_TESTING_KEYSTORE").orNull?.let { file(it) }
+            storePassword = providers.environmentVariable("TRITONTERM_TESTING_STORE_PASSWORD").orNull
+            keyAlias = providers.environmentVariable("TRITONTERM_TESTING_KEY_ALIAS").orNull
+            keyPassword = providers.environmentVariable("TRITONTERM_TESTING_KEY_PASSWORD").orNull
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -54,6 +61,13 @@ android {
         getByName("release") {
             signingConfig = signingConfigs.getByName("tritontermRelease")
             isMinifyEnabled = false
+        }
+        create("phoneTesting") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".testing"
+            manifestPlaceholders["appLabel"] = "TritonTerm Testing"
+            signingConfig = signingConfigs.getByName("tritontermTesting")
+            matchingFallbacks += "release"
         }
     }
 

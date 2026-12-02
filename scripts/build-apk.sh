@@ -2,6 +2,11 @@
 # Build TritonTerm's debug APK with a project-local Gradle installation.
 set -euo pipefail
 
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --tests-only ) ]]; then
+    echo "Usage: $0 [--tests-only]" >&2
+    exit 2
+fi
+
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 gradle_version="8.10.2"
@@ -72,6 +77,9 @@ if [[ -n "${TRITONTERM_ANDROID_VERSION_NAME:-}" ]]; then
 fi
 if [[ -n "${TRITONTERM_ANDROID_APPLICATION_ID_SUFFIX:-}" ]]; then
     gradle_properties+=("-Ptritonterm.androidApplicationIdSuffix=${TRITONTERM_ANDROID_APPLICATION_ID_SUFFIX}")
+fi
+if [[ $# -eq 1 ]]; then
+    exec "$gradle_bin" --no-daemon "${gradle_properties[@]}" :app:testDebugUnitTest
 fi
 "$gradle_bin" --no-daemon "${gradle_properties[@]}" :app:testDebugUnitTest :app:assembleDebug
 

@@ -106,7 +106,7 @@ jobs:
           TRITONTERM_ARCH_ROOTFS_VERSION: ${{ steps.image.outputs.version }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_TAG: ${{ steps.image.outputs.tag }}
           TRITONTERM_ARCH_ROOTFS_RELEASE_BASE_URL: https://github.com/MiguelRegueiro/tritonterm-linux-images/releases/download/${{ steps.image.outputs.tag }}
-        run: ./scripts/build-apk.sh
+        run: ./scripts/build-apk.sh --tests-only
 
       - name: Allocate a monotonically increasing Android version code
         run: |
