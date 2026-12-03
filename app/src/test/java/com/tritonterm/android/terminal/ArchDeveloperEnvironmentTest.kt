@@ -115,7 +115,7 @@ class ArchDeveloperEnvironmentTest {
             val bin = File(home, "bin").apply { mkdir() }
             File(bin, "elio").apply {
                 writeText(
-                    "#!/bin/sh\nprintf '<%s> preview=%s\\n' \"${'$'}2\" \"${'$'}ELIO_IMAGE_PREVIEWS\"\nexit 17\n"
+                    "#!/bin/sh\nprintf '<%s> preview=%s clipboard=%s\\n' \"${'$'}2\" \"${'$'}ELIO_IMAGE_PREVIEWS\" \"${'$'}ELIO_CLIPBOARD_OSC52\"\nexit 17\n"
                 )
                 assertTrue(setExecutable(true))
             }
@@ -136,8 +136,8 @@ class ArchDeveloperEnvironmentTest {
                 $ARCH_FISH_INIT
                 elio "${'$'}HOME" 'path with spaces'
                 printf 'exit=%s\ncwd=%s\n' "${'$'}status" "${'$'}PWD"
-                if set -q ELIO_IMAGE_PREVIEWS
-                    echo 'preview flag leaked'
+                if set -q ELIO_IMAGE_PREVIEWS; or set -q ELIO_CLIPBOARD_OSC52
+                    echo 'elio flag leaked'
                 end
             """.trimIndent()
             val process = ProcessBuilder("fish", "-c", script)
@@ -145,6 +145,7 @@ class ArchDeveloperEnvironmentTest {
                 .redirectErrorStream(true)
                 .apply {
                     environment().remove("ELIO_IMAGE_PREVIEWS")
+                    environment().remove("ELIO_CLIPBOARD_OSC52")
                     environment()["HOME"] = home.absolutePath
                     environment()["XDG_CONFIG_HOME"] = home.absolutePath
                     environment()["XDG_CONFIG_DIRS"] = home.absolutePath
@@ -156,7 +157,7 @@ class ArchDeveloperEnvironmentTest {
             assertEquals(0, process.waitFor())
             val expectedDirectory = if (integrationInstalled) home else home.parentFile
             assertEquals(
-                "\u001b]1337;SetUserVar=elio=MQ==\u0007<path with spaces> preview=1\n" +
+                "\u001b]1337;SetUserVar=elio=MQ==\u0007<path with spaces> preview=1 clipboard=1\n" +
                     "\u001b]1337;SetUserVar=elio\u0007exit=17\ncwd=${expectedDirectory.absolutePath}\n",
                 output
             )

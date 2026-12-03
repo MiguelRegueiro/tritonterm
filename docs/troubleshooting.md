@@ -14,10 +14,18 @@ Use **Executable access** to diagnose file mode and execution failures. Use **Pa
 
 ## Clipboard checks on a phone
 
+In elio, **Copy to clipboard** can send names and paths to the Android clipboard.
+Choose **Item** in that menu to copy selected regular files and folders as
+read-only Android documents. Open the destination folder in Android Files and
+choose **Paste**, or open it in elio and press **Ctrl+V** or use **Paste** in the
+terminal’s long-press menu.
+The selection can contain up to 256 MiB and 4,096 entries. Android apps
+that accept document clips can paste the selection.
+
 1. Print multiline text with Unicode using `printf 'clipboard-one\nclipboard-two\n雪 🌊\n'`. Long-press the output, adjust the selection, and copy it into another app. Paste multiline text back into TritonTerm and check the line breaks and characters.
 2. Run `printf '\e[?2004h'; cat`. Paste multiple lines and check that the guest receives a single bracketed paste. Press **Ctrl+D** to leave `cat`, then run `printf '\e[?2004l'`.
 3. Use **Copy all** twice with new output between copies. Confirm it includes scrollback and the new line. Clear history with `printf '\e[3J\e[2J\e[Hfresh-content\n'`, then check that copying omits the cleared output. Open a replacement shell and check that **Copy all** uses its transcript.
-4. Check **Ctrl+Shift+C** and **Ctrl+Shift+V** with the built-in and physical keyboards. Run `sleep 30` and confirm plain **Ctrl+C** interrupts it.
+4. Check **Ctrl+C** with text selected and **Ctrl+V** with text on the clipboard, using the built-in and physical keyboards. Run `sleep 30` and confirm **Ctrl+C** interrupts it when there’s no selection.
 
 ## Switch Arch runtimes
 

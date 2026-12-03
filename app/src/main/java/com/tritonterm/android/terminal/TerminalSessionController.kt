@@ -19,6 +19,7 @@ import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import com.tritonterm.android.BuildConfig
 import com.tritonterm.android.config.TerminalConfig
+import com.tritonterm.android.config.TerminalKeyAction
 import android.graphics.Color
 import kotlin.math.roundToInt
 import java.io.File
@@ -321,11 +322,34 @@ internal val ARCH_FISH_INIT = """
             command elio ${'$'}argv
         end
     end
-    function elio --description 'TritonTerm elio key maps and image previews'
+    function elio --description 'TritonTerm elio key maps, previews, and clipboard'
         set -lx ELIO_IMAGE_PREVIEWS 1
+        set -lx ELIO_CLIPBOARD_OSC52 1
+        set -l broker
+        set -l clipboard_dir
+        if not set -q WAYLAND_DISPLAY; and not set -q WAYLAND_SOCKET; and not set -q DISPLAY
+            and command --query python3; and test -r /tmp/${ArchClipboardBridge.SCRIPT}
+            set clipboard_dir (command mktemp -d /tmp/ttclip.XXXXXXXX)
+            if test -n "${'$'}clipboard_dir"
+                command python3 /tmp/${ArchClipboardBridge.SCRIPT} "${'$'}clipboard_dir" ${'$'}fish_pid >/dev/null 2>&1 &
+                set broker ${'$'}last_pid
+                for attempt in (seq 50)
+                    if test -f "${'$'}clipboard_dir/ready"
+                        set -fx WAYLAND_DISPLAY "${'$'}clipboard_dir/w"
+                        break
+                    end
+                    sleep 0.02
+                end
+            end
+        end
         printf '\e]1337;SetUserVar=elio=MQ==\a'
         __tritonterm_run_elio ${'$'}argv
         set -l elio_status ${'$'}status
+        if test -n "${'$'}broker"
+            command kill "${'$'}broker" 2>/dev/null
+            wait "${'$'}broker" 2>/dev/null
+            command rmdir "${'$'}clipboard_dir" 2>/dev/null
+        end
         printf '\e]1337;SetUserVar=elio\a'
         return ${'$'}elio_status
     end
@@ -373,6 +397,11 @@ internal class ArchLinuxArmBackend : TerminalBackend {
         val prefix = File(context.filesDir, "usr")
         val bin = File(prefix, "bin")
         val cache = ProotTempDirectory.forApp(context)
+        ArchClipboardBridge.start(context)
+        val clipboardHelper = File(cache, ArchClipboardBridge.SCRIPT)
+        context.assets.open(ArchClipboardBridge.SCRIPT).use { source ->
+            clipboardHelper.outputStream().use { source.copyTo(it) }
+        }
         listOf(
             bin,
             File(prefix, "tmp"),
@@ -722,10 +751,15 @@ internal class TritonSessionClient(private val context: Context) : TerminalSessi
     }
 
     fun pasteFromClipboard(session: TerminalSession?): Boolean {
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val item = manager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-        val text = TerminalClipboardSupport.clipboardText(item?.coerceToText(context)) ?: return false
         val emulator = session?.emulator ?: return false
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = manager.primaryClip?.takeIf { it.itemCount > 0 } ?: return false
+        if ("elio" in emulator.userVariables && ArchClipboardBridge.isFileClip(context, clip)) {
+            terminalView?.scrollToBottom()
+            session.write(checkNotNull(TerminalKeyAction.SEND_KEY_CTRL_V.terminalInput))
+            return true
+        }
+        val text = TerminalClipboardSupport.clipboardText(clip.getItemAt(0).coerceToText(context)) ?: return false
         // TerminalEmulator.paste preserves UTF-8 text and wraps it in bracketed-paste
         // delimiters when the guest has enabled DECSET 2004.
         terminalView?.scrollToBottom()

@@ -27,7 +27,7 @@ class TerminalConfigTest {
         val file = temporaryConfig(oldConfig)
         try {
             assertEquals("proot", TerminalConfig.loadOrCreate(file).archRuntime)
-            assertEquals(oldConfig, file.readText())
+            assertEquals(oldConfig.replace("# config_version 11", "# config_version 12"), file.readText())
         } finally {
             file.parentFile?.deleteRecursively()
         }
@@ -59,7 +59,7 @@ class TerminalConfigTest {
         val file = temporaryConfig(
             TerminalConfig(fontFamily = "Noto Sans Mono", fontSize = 28)
                 .encode()
-                .replace("# config_version 11", "# config_version 5")
+                .replace("# config_version 12", "# config_version 5")
         )
 
         val loaded = TerminalConfig.loadOrCreate(file)
@@ -67,7 +67,7 @@ class TerminalConfigTest {
         assertEquals(32, loaded.fontSize)
         assertEquals(defaultTerminalKeyBindings, loaded.keyBindings)
         assertTrue(file.readText().contains("font_size 32"))
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         file.parentFile?.deleteRecursively()
     }
 
@@ -93,16 +93,47 @@ class TerminalConfigTest {
     }
 
     @Test
+    fun existingCtrlVPasteGoesToElioWhenItHasFocus() {
+        val file = temporaryConfig("# config_version 11\nmap ctrl+v paste_from_clipboard\n")
+        try {
+            val bindings = TerminalConfig.loadOrCreate(file).keyBindings
+            fun action(focus: Set<String>) = bindings.last {
+                it.matches("v", control = true, shift = false, alt = false, focus)
+            }.action
+
+            assertEquals(TerminalKeyAction.PASTE_FROM_CLIPBOARD, action(emptySet()))
+            assertEquals("\u0016", action(setOf("elio")).terminalInput)
+            assertTrue(file.readText().contains("map --when-focus-on var:elio ctrl+v send_key ctrl+v"))
+            assertEquals(bindings, TerminalConfig.loadOrCreate(file).keyBindings)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun migrationPreservesExplicitElioCtrlVOverrides() {
+        val scopedOverride = "map --when-focus-on var:elio ctrl+v send_key f13"
+        val file = temporaryConfig("# config_version 11\nmap ctrl+v paste_from_clipboard\n$scopedOverride\n")
+        try {
+            val loaded = TerminalConfig.loadOrCreate(file)
+            assertEquals(scopedOverride, loaded.keyBindings.last().encode())
+            assertEquals(2, loaded.keyBindings.size)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
     fun migratesVersionSixConfigByAddingConditionalElioAndEditorMaps() {
         val oldConfig = TerminalConfig(keyBindings = defaultTerminalKeyBindings.take(4))
             .encode()
-            .replace("# config_version 11", "# config_version 6")
+            .replace("# config_version 12", "# config_version 6")
         val file = temporaryConfig(oldConfig)
 
         val loaded = TerminalConfig.loadOrCreate(file)
 
         assertEquals(defaultTerminalKeyBindings, loaded.keyBindings)
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         assertTrue(file.readText().contains("map --when-focus-on var:elio ctrl+c send_key ctrl+c"))
         assertTrue(file.readText().contains("map --when-focus-on var:in_editor ctrl+shift+tab send_key f14"))
         file.parentFile?.deleteRecursively()
@@ -113,7 +144,7 @@ class TerminalConfigTest {
         val file = temporaryConfig(
             TerminalConfig(fontFamily = "Hack Nerd Font Mono", fontSize = 31)
                 .encode()
-                .replace("# config_version 11", "# config_version 3")
+                .replace("# config_version 12", "# config_version 3")
         )
 
         val loaded = TerminalConfig.loadOrCreate(file)
@@ -121,7 +152,7 @@ class TerminalConfigTest {
         assertEquals("Noto Sans Mono", loaded.fontFamily)
         assertEquals(31, loaded.fontSize)
         assertEquals(defaultTerminalKeyBindings, loaded.keyBindings)
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         file.parentFile?.deleteRecursively()
     }
 
@@ -130,14 +161,14 @@ class TerminalConfigTest {
         val file = temporaryConfig(
             TerminalConfig(fontFamily = "Noto Sans Mono", fontSize = 30)
                 .encode()
-                .replace("# config_version 11", "# config_version 2")
+                .replace("# config_version 12", "# config_version 2")
         )
 
         val loaded = TerminalConfig.loadOrCreate(file)
 
         assertEquals("Noto Sans Mono", loaded.fontFamily)
         assertEquals(30, loaded.fontSize)
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         file.parentFile?.deleteRecursively()
     }
 
@@ -175,14 +206,14 @@ class TerminalConfigTest {
     @Test
     fun migratesVersionSevenConfigWithKittyCursorDefaults() {
         val original = TerminalConfig(fontSize = 34, cursorShape = "beam")
-        val file = temporaryConfig(original.encode().replace("# config_version 11", "# config_version 7"))
+        val file = temporaryConfig(original.encode().replace("# config_version 12", "# config_version 7"))
 
         val loaded = TerminalConfig.loadOrCreate(file)
 
         assertEquals(34, loaded.fontSize)
         assertEquals("beam", loaded.cursorShape)
         assertTrue(file.readText().contains("cursor_blink_interval 0"))
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         file.parentFile?.deleteRecursively()
     }
 
@@ -191,7 +222,7 @@ class TerminalConfigTest {
         val file = temporaryConfig(
             TerminalConfig().encode()
                 .replace("cursor_shape beam", "cursor_shape block")
-                .replace("# config_version 11", "# config_version 8")
+                .replace("# config_version 12", "# config_version 8")
                 .replace("cursor_beam_thickness 3.5", "cursor_beam_thickness 1.5")
         )
 
@@ -199,7 +230,7 @@ class TerminalConfigTest {
 
         assertEquals("beam", loaded.cursorShape)
         assertTrue(file.readText().contains("cursor_shape beam"))
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         assertTrue(file.readText().contains("cursor_beam_thickness 3.5"))
         file.parentFile?.deleteRecursively()
     }
@@ -208,7 +239,7 @@ class TerminalConfigTest {
     fun versionEightMigrationPreservesExplicitNonDefaultCursorShape() {
         val file = temporaryConfig(
             TerminalConfig(cursorShape = "underline").encode()
-                .replace("# config_version 11", "# config_version 8")
+                .replace("# config_version 12", "# config_version 8")
         )
 
         val loaded = TerminalConfig.loadOrCreate(file)
@@ -221,19 +252,19 @@ class TerminalConfigTest {
     fun migratesVersionNineDefaultBeamThicknessButPreservesCustomThickness() {
         val file = temporaryConfig(
             TerminalConfig(cursorBeamThickness = 2.5).encode()
-                .replace("# config_version 11", "# config_version 10")
+                .replace("# config_version 12", "# config_version 10")
         )
 
         val loaded = TerminalConfig.loadOrCreate(file)
 
         assertEquals(3.5, loaded.cursorBeamThickness, 0.0)
         assertTrue(file.readText().contains("cursor_beam_thickness 3.5"))
-        assertTrue(file.readText().contains("# config_version 11"))
+        assertTrue(file.readText().contains("# config_version 12"))
         file.parentFile?.deleteRecursively()
 
         val customFile = temporaryConfig(
             TerminalConfig(cursorBeamThickness = 3.0).encode()
-                .replace("# config_version 11", "# config_version 10")
+                .replace("# config_version 12", "# config_version 10")
         )
 
         val custom = TerminalConfig.loadOrCreate(customFile)

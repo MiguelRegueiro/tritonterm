@@ -509,7 +509,7 @@ internal fun TerminalScreen() {
                                         true
                                     }
                                     TerminalKeyAction.SEND_ESCAPE, TerminalKeyAction.SEND_CTRL_C,
-                                    TerminalKeyAction.SEND_KEY_CTRL_C, TerminalKeyAction.SEND_KEY_F13,
+                                    TerminalKeyAction.SEND_KEY_CTRL_C, TerminalKeyAction.SEND_KEY_CTRL_V, TerminalKeyAction.SEND_KEY_F13,
                                     TerminalKeyAction.SEND_KEY_F14 -> {
                                         val bytes = action.terminalInput.orEmpty().toByteArray(StandardCharsets.UTF_8)
                                         terminalViewHolder[0]?.scrollToBottom()

@@ -13,6 +13,7 @@ internal enum class TerminalKeyAction(val configText: String, val terminalInput:
     SEND_ESCAPE("send_key esc", "\u001b"),
     SEND_CTRL_C("send_text all \\x03", "\u0003"),
     SEND_KEY_CTRL_C("send_key ctrl+c", "\u0003"),
+    SEND_KEY_CTRL_V("send_key ctrl+v", "\u0016"),
     SEND_KEY_F13("send_key f13", "\u001b[25~"),
     SEND_KEY_F14("send_key f14", "\u001b[26~");
 
@@ -109,6 +110,11 @@ internal data class TerminalKeyBinding(
     }
 }
 
+private val elioPasteBinding = TerminalKeyBinding(
+    "v", control = true, shift = false, alt = false,
+    action = TerminalKeyAction.SEND_KEY_CTRL_V, focusVariable = "elio"
+)
+
 internal val defaultTerminalKeyBindings = listOf(
     TerminalKeyBinding("c", control = true, shift = false, alt = false, action = TerminalKeyAction.COPY_TO_CLIPBOARD),
     TerminalKeyBinding("v", control = true, shift = false, alt = false, action = TerminalKeyAction.PASTE_FROM_CLIPBOARD),
@@ -117,7 +123,8 @@ internal val defaultTerminalKeyBindings = listOf(
     TerminalKeyBinding("c", control = true, shift = false, alt = false, action = TerminalKeyAction.SEND_KEY_CTRL_C, focusVariable = "elio"),
     TerminalKeyBinding("esc", control = false, shift = false, alt = false, action = TerminalKeyAction.SEND_ESCAPE, focusVariable = "elio"),
     TerminalKeyBinding("tab", control = true, shift = false, alt = false, action = TerminalKeyAction.SEND_KEY_F13, focusVariable = "in_editor"),
-    TerminalKeyBinding("tab", control = true, shift = true, alt = false, action = TerminalKeyAction.SEND_KEY_F14, focusVariable = "in_editor")
+    TerminalKeyBinding("tab", control = true, shift = true, alt = false, action = TerminalKeyAction.SEND_KEY_F14, focusVariable = "in_editor"),
+    elioPasteBinding
 )
 
 internal data class TerminalConfig(
@@ -152,14 +159,14 @@ internal data class TerminalConfig(
 
     fun encode(): String = buildList {
         add("# TritonTerm config. map uses Kitty-style modifier+key chords.")
-        add("# config_version 11")
+        add(CONFIG_VERSION_MARKER)
         add("# font_family: Noto Sans Mono, Hack Nerd Font Mono, or JetBrainsMono Nerd Font")
         add("# font_size: 12 through 112 px")
         add("# cursor_shape: block, beam, or underline")
         add("# cursor_blink_interval: 0 disables blinking; otherwise seconds (0.1 through 2.0)")
         add("# cursor and cursor_text_color: Kitty-style #RRGGBB colors")
         add("# cursor_beam_thickness and cursor_underline_thickness: pixels at 32 px font size; scale with zoom")
-        add("# Supported map actions: copy_to_clipboard, paste_from_clipboard, send_key esc, send_key ctrl+c, send_key f13, send_key f14, send_text all \\x03")
+        add("# Supported map actions: copy_to_clipboard, paste_from_clipboard, send_key esc, send_key ctrl+c, send_key ctrl+v, send_key f13, send_key f14, send_text all \\x03")
         add("# Conditional maps support Kitty syntax: map --when-focus-on var:name chord action")
         add("# arch_runtime accepts chroot-ng or proot. Leave it commented to use the app default.")
         add("# Force stop and reopen after changing arch_runtime.")
@@ -188,7 +195,7 @@ internal data class TerminalConfig(
             val loaded = parse(text).config ?: return TerminalConfig()
             // Move untouched Noto defaults from the old 28 px size to the new default.
             // Explicit font sizes and custom key maps stay unchanged.
-            if (text.lineSequence().none { it.trim() == CONFIG_VERSION_MARKER } &&
+            if (text.lineSequence().none { it.trim() in setOf(CONFIG_VERSION_MARKER, "# config_version 11") } &&
                 loaded.fontFamily == "Noto Sans Mono" && loaded.fontSize == 28 &&
                 loaded.keyBindings.isUntouchedDefaultSet()
             ) {
@@ -209,7 +216,10 @@ internal data class TerminalConfig(
             if (text.lineSequence().any { it.trim() == "# config_version 3" } &&
                 loaded.fontFamily == "Hack Nerd Font Mono"
             ) {
-                val migrated = loaded.copy(fontFamily = "Noto Sans Mono")
+                val migrated = loaded.copy(
+                    fontFamily = "Noto Sans Mono",
+                    keyBindings = withElioPasteBinding(loaded.keyBindings)
+                )
                 file.writeText(migrated.encode())
                 return migrated
             }
@@ -225,8 +235,7 @@ internal data class TerminalConfig(
                         else -> line
                     }
                 }.joinToString("\n") + if (text.endsWith('\n')) "\n" else ""
-                file.writeText(migratedText)
-                return parse(migratedText).config ?: loaded
+                return saveWithElioPasteBinding(file, migratedText, loaded)
             }
             // Existing app installs keep their config across APK updates. Migrate old
             // generated configs once, adding only missing default chords and preserving
@@ -239,8 +248,7 @@ internal data class TerminalConfig(
                         else -> line
                     }
                 }.joinToString("\n") + if (text.endsWith('\n')) "\n" else ""
-                file.writeText(migratedText)
-                return parse(migratedText).config ?: loaded
+                return saveWithElioPasteBinding(file, migratedText, loaded)
             }
             // Version 10 shipped the thinner 2.5 px reference beam. Upgrade only
             // that generated default; preserve any thickness the user selected.
@@ -252,8 +260,13 @@ internal data class TerminalConfig(
                         else -> line
                     }
                 }.joinToString("\n") + if (text.endsWith('\n')) "\n" else ""
-                file.writeText(migratedText)
-                return parse(migratedText).config ?: loaded
+                return saveWithElioPasteBinding(file, migratedText, loaded)
+            }
+            if (text.lineSequence().any { it.trim() == "# config_version 11" }) {
+                val migratedText = text.lineSequence().joinToString("\n") { line ->
+                    if (line.trim() == "# config_version 11") CONFIG_VERSION_MARKER else line
+                }
+                return saveWithElioPasteBinding(file, migratedText, loaded)
             }
             if (text.lineSequence().none { it.trim() == CONFIG_VERSION_MARKER }) {
                 val presentBindings = text.lineSequence().mapNotNull(::parseMapLine).toList()
@@ -287,7 +300,7 @@ internal data class TerminalConfig(
             return loaded
         }
 
-        private const val CONFIG_VERSION_MARKER = "# config_version 11"
+        private const val CONFIG_VERSION_MARKER = "# config_version 12"
         private val LEGACY_DEFAULT_KEY_BINDINGS = listOf(
             TerminalKeyBinding("c", true, false, false, TerminalKeyAction.COPY_TO_CLIPBOARD),
             TerminalKeyBinding("v", true, false, false, TerminalKeyAction.PASTE_FROM_CLIPBOARD),
@@ -296,7 +309,26 @@ internal data class TerminalConfig(
         )
 
         private fun List<TerminalKeyBinding>.isUntouchedDefaultSet(): Boolean =
-            this == LEGACY_DEFAULT_KEY_BINDINGS || this == defaultTerminalKeyBindings
+            this == LEGACY_DEFAULT_KEY_BINDINGS || this == defaultTerminalKeyBindings ||
+                this == defaultTerminalKeyBindings.dropLast(1)
+
+        private fun withElioPasteBinding(bindings: List<TerminalKeyBinding>): List<TerminalKeyBinding> {
+            val usesTerminalPaste = bindings.any {
+                it.focusVariable == null && it.matches("v", control = true, shift = false, alt = false) &&
+                    it.action == TerminalKeyAction.PASTE_FROM_CLIPBOARD
+            }
+            if (!usesTerminalPaste || bindings.any { it.sameTarget(elioPasteBinding) }) return bindings
+            return bindings + elioPasteBinding
+        }
+
+        private fun saveWithElioPasteBinding(file: File, text: String, previous: TerminalConfig): TerminalConfig {
+            val bindings = text.lineSequence().mapNotNull(::parseMapLine).toList()
+            val updated = withElioPasteBinding(bindings)
+            val result = if (updated.size == bindings.size) text else
+                text.trimEnd('\n') + "\n" + elioPasteBinding.encode() + "\n"
+            file.writeText(result)
+            return parse(result).config ?: previous
+        }
 
         private fun parseMapLine(line: String): TerminalKeyBinding? {
             val fields = line.trim().split(Regex("\\s+"))

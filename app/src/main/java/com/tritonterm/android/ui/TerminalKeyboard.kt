@@ -200,7 +200,7 @@ internal fun TerminalKeyboard(
                         TerminalKeyAction.COPY_TO_CLIPBOARD -> if (onCopy()) return
                         TerminalKeyAction.PASTE_FROM_CLIPBOARD -> { onPaste(); return }
                         TerminalKeyAction.SEND_ESCAPE, TerminalKeyAction.SEND_CTRL_C,
-                        TerminalKeyAction.SEND_KEY_CTRL_C, TerminalKeyAction.SEND_KEY_F13,
+                        TerminalKeyAction.SEND_KEY_CTRL_C, TerminalKeyAction.SEND_KEY_CTRL_V, TerminalKeyAction.SEND_KEY_F13,
                         TerminalKeyAction.SEND_KEY_F14 -> {
                             action.terminalInput?.let(onInput)
                             return
