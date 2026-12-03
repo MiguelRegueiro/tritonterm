@@ -93,7 +93,7 @@ internal class TerminalForegroundService : Service() {
         }
         return builder
             .setSmallIcon(R.drawable.ic_stat_triton)
-            .setContentTitle("TritonTerm")
+            .setContentTitle(applicationInfo.loadLabel(packageManager))
             .setContentText(if (setup) "Preparing Arch Linux ARM" else "Terminal session running")
             .setContentIntent(launch)
             .setShowWhen(false)

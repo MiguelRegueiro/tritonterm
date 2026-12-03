@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - chroot-ng is now the default for Arch sessions. PRoot remains available in Config.
 
+### Fixed
+
+- Testing build notifications show **TritonTerm Testing**.
+
 ## [1.1.0]
 
 ### Added
