@@ -41,6 +41,8 @@ public final class TerminalEmulator {
     public static final int MOUSE_LEFT_BUTTON_MOVED = 32;
     public static final int MOUSE_WHEELUP_BUTTON = 64;
     public static final int MOUSE_WHEELDOWN_BUTTON = 65;
+    public static final int MOUSE_WHEELLEFT_BUTTON = 66;
+    public static final int MOUSE_WHEELRIGHT_BUTTON = 67;
 
     /** Used for invalid data - http://en.wikipedia.org/wiki/Replacement_character#Replacement_character */
     public static final int UNICODE_REPLACEMENT_CHAR = 0xFFFD;
@@ -176,6 +178,8 @@ public final class TerminalEmulator {
     private final TerminalOutput mSession;
     /** Kitty OSC 1337 user variables used by conditional key mappings. */
     private final Map<String, String> mUserVariables = new HashMap<>();
+    private final TerminalLinks mLinks = new TerminalLinks();
+    private int mCurrentLink;
 
     TerminalSessionClient mClient;
 
@@ -2077,6 +2081,11 @@ public final class TerminalEmulator {
                     if (endOfInput) break;
                 }
                 break;
+            case 8: {
+                int separator = textParameter.indexOf(';');
+                if (separator >= 0) mCurrentLink = mLinks.register(textParameter.substring(separator + 1));
+                break;
+            }
             case 10: // Set foreground color.
             case 11: // Set background color.
             case 12: // Set cursor color.
@@ -2494,7 +2503,7 @@ public final class TerminalEmulator {
         }
 
         int offsetDueToCombiningChar = ((displayWidth <= 0 && mCursorCol > 0 && !mAboutToAutoWrap) ? 1 : 0);
-        mScreen.setChar(mCursorCol - offsetDueToCombiningChar, mCursorRow, codePoint, getStyle(), mUnderlineColor);
+        mScreen.setChar(mCursorCol - offsetDueToCombiningChar, mCursorRow, codePoint, getStyle(), mUnderlineColor, mCurrentLink);
 
         if (autoWrap && displayWidth > 0)
             mAboutToAutoWrap = (mCursorCol == mRightMargin - displayWidth);
@@ -2535,6 +2544,7 @@ public final class TerminalEmulator {
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
         mUserVariables.clear();
+        mCurrentLink = 0;
         mGraphicsCommand.setLength(0);
         mMainGraphics.clear();
         mAltGraphics.clear();
@@ -2573,6 +2583,18 @@ public final class TerminalEmulator {
 
     public String getSelectedText(int x1, int y1, int x2, int y2) {
         return mScreen.getSelectedText(x1, y1, x2, y2);
+    }
+
+    /** Returns the web address under a cell on the screen or in scrollback. */
+    public String getLinkAt(int column, int row) {
+        if (column < 0 || column >= mColumns || row < -mScreen.getActiveTranscriptRows() || row >= mRows) return null;
+        String explicit = mLinks.get(mScreen.getLinkId(column, row));
+        if (explicit != null) return explicit;
+        if (isAlternateBufferActive() && mUserVariables.containsKey("elio")) {
+            String preview = mScreen.getElioPreviewLinkAt(column, row);
+            if (preview != null) return preview.isEmpty() ? null : preview;
+        }
+        return mScreen.getPrintedLinkAt(column, row);
     }
 
     /** Get the terminal session's title (null if not set). */

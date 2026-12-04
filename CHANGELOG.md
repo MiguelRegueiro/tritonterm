@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mount Android shared storage at `~/Shared` and expose its public folders as XDG user directories.
 - Copy files and folders from elio to the Android clipboard.
 - Add a Fish launcher workaround for Codex on Android.
+- Open web links from terminal output. Hold Shift to open links when a terminal app captures clicks.
+- Scroll horizontally in terminal apps that capture mouse input.
 
 ### Changed
 

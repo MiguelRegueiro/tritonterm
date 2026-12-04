@@ -837,6 +837,7 @@ internal class TritonSessionClient(private val context: Context) : TerminalSessi
 
 internal class TerminalCallbacks(
     private val zoom: (Boolean) -> Unit,
+    private val openLink: (String) -> Unit,
     private val heldModifiers: () -> Int
 ) : TerminalViewClient {
     private var lastZoomAtMillis = 0L
@@ -844,6 +845,10 @@ internal class TerminalCallbacks(
 
     override fun onScale(scale: Float): Float = 1f
     override fun onSingleTapUp(e: MotionEvent) = Unit
+    override fun onOpenLink(url: String): Boolean {
+        openLink(url)
+        return true
+    }
     override fun shouldBackButtonBeMappedToEscape() = false
     override fun shouldEnforceCharBasedInput() = false
     override fun shouldUseCtrlSpaceWorkaround() = false

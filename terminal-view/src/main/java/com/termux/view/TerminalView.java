@@ -81,6 +81,8 @@ public final class TerminalView extends View {
     private int mMouseScrollStartX = -1, mMouseScrollStartY = -1;
     /** Keep track of the time when a touch event leading to sending mouse scroll events started. */
     private long mMouseStartDownTime = -1;
+    private long mShiftClickDownTime = -1;
+    private boolean mLinkTouchHandledByWindow;
 
     final OverScroller mScroller;
 
@@ -132,13 +134,16 @@ public final class TerminalView extends View {
         mGestureRecognizer = new GestureAndScaleRecognizer(context, new GestureAndScaleRecognizer.Listener() {
 
             boolean scrolledWithFinger;
+            boolean horizontalDrag;
+            float horizontalRemainder;
 
             @Override
             public boolean onUp(MotionEvent event) {
                 if (mEmulator == null || mEmulator.isMouseTrackingActive() || mEmulator.isAlternateBufferActive()) {
                     mScrollRemainder = 0.0f;
                 }
-                if (mEmulator != null && mEmulator.isMouseTrackingActive() && !event.isFromSource(InputDevice.SOURCE_MOUSE) && !isSelectingText() && !scrolledWithFinger) {
+                if (mEmulator != null && mEmulator.isMouseTrackingActive() && !isShiftClick(event)
+                    && !event.isFromSource(InputDevice.SOURCE_MOUSE) && !isSelectingText() && !scrolledWithFinger) {
                     // Quick event processing when mouse tracking is active - do not wait for check of double tapping
                     // for zooming.
                     sendMouseEventCode(event, TerminalEmulator.MOUSE_LEFT_BUTTON, true);
@@ -158,6 +163,10 @@ public final class TerminalView extends View {
                     return true;
                 }
                 requestFocus();
+                if (!mEmulator.isMouseTrackingActive() || isShiftClick(event)) {
+                    String url = getLinkAt(event.getX(), event.getY());
+                    if (url != null && mClient.onOpenLink(url)) return true;
+                }
                 mClient.onSingleTapUp(event);
                 return true;
             }
@@ -170,9 +179,19 @@ public final class TerminalView extends View {
                     // This means that we never report moving with button press-events for touch input,
                     // since we cannot just start sending these events without a starting press event,
                     // which we do not do for touch input, only mouse in onTouchEvent().
-                    sendMouseEventCode(e, TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED, true);
+                    if (!isShiftClick(e)) sendMouseEventCode(e, TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED, true);
                 } else {
+                    if (!scrolledWithFinger) {
+                        horizontalDrag = mEmulator.isMouseTrackingActive() && Math.abs(distanceX) > Math.abs(distanceY);
+                    }
                     scrolledWithFinger = true;
+                    if (horizontalDrag) {
+                        float delta = distanceX + horizontalRemainder;
+                        int steps = TerminalScrollMath.wholeRows(delta, mRenderer.mFontWidth);
+                        horizontalRemainder = TerminalScrollMath.fractionalPixels(delta, steps, mRenderer.mFontWidth);
+                        if (mEmulator.isMouseTrackingActive()) doHorizontalScroll(e, steps);
+                        return true;
+                    }
                     if (distanceY != 0f) showScrollIndicator();
                     distanceY += mScrollRemainder;
                     int deltaRows = TerminalScrollMath.wholeRows(distanceY, mRenderer.mFontLineSpacing);
@@ -197,6 +216,7 @@ public final class TerminalView extends View {
             @Override
             public boolean onFling(final MotionEvent e2, float velocityX, float velocityY) {
                 if (mEmulator == null) return true;
+                if (horizontalDrag) return true;
                 // Do not start scrolling until last fling has been taken care of:
                 if (!mScroller.isFinished()) return true;
 
@@ -255,6 +275,9 @@ public final class TerminalView extends View {
 
             @Override
             public boolean onDown(float x, float y) {
+                scrolledWithFinger = false;
+                horizontalDrag = false;
+                horizontalRemainder = 0f;
                 // A new drag should take control immediately instead of competing with a fling.
                 if (!mScroller.isFinished()) mScroller.forceFinished(true);
                 // Why is true not returned here?
@@ -584,13 +607,27 @@ public final class TerminalView extends View {
      * @return Array with the column and row.
      */
     public int[] getColumnAndRow(MotionEvent event, boolean relativeToScroll) {
-        int column = (int) (event.getX() / mRenderer.mFontWidth);
+        return getColumnAndRow(event.getX(), event.getY(), relativeToScroll);
+    }
+
+    private int[] getColumnAndRow(float x, float y, boolean relativeToScroll) {
+        int column = (int) (x / mRenderer.mFontWidth);
         float scrollOffset = relativeToScroll ? getScrollPixelRemainder() : 0f;
-        int row = (int) ((event.getY() + scrollOffset - mRenderer.mFontLineSpacingAndAscent) / mRenderer.mFontLineSpacing);
+        int row = (int) ((y + scrollOffset - mRenderer.mFontLineSpacingAndAscent) / mRenderer.mFontLineSpacing);
         if (relativeToScroll) {
             row += mTopRow;
         }
         return new int[] { column, row };
+    }
+
+    public String getLinkAt(float x, float y) {
+        if (mEmulator == null || mRenderer == null || isSelectingText() || x < 0 || y < 0) return null;
+        int[] cell = getColumnAndRow(x, y, true);
+        return mEmulator.getLinkAt(cell[0], cell[1]);
+    }
+
+    public void setLinkTouchHandledByWindow(boolean handled) {
+        mLinkTouchHandledByWindow = handled;
     }
 
     /** Send a single mouse event code to the terminal. */
@@ -598,7 +635,8 @@ public final class TerminalView extends View {
         int[] columnAndRow = getColumnAndRow(e, false);
         int x = columnAndRow[0] + 1;
         int y = columnAndRow[1] + 1;
-        if (pressed && (button == TerminalEmulator.MOUSE_WHEELDOWN_BUTTON || button == TerminalEmulator.MOUSE_WHEELUP_BUTTON)) {
+        if (pressed && button >= TerminalEmulator.MOUSE_WHEELUP_BUTTON && button <= TerminalEmulator.MOUSE_WHEELRIGHT_BUTTON
+            && e.getActionMasked() != MotionEvent.ACTION_SCROLL) {
             if (mMouseStartDownTime == e.getDownTime()) {
                 x = mMouseScrollStartX;
                 y = mMouseScrollStartY;
@@ -609,6 +647,11 @@ public final class TerminalView extends View {
             }
         }
         mEmulator.sendMouseEvent(button, x, y, pressed);
+    }
+
+    private void doHorizontalScroll(MotionEvent event, int steps) {
+        int button = steps < 0 ? TerminalEmulator.MOUSE_WHEELLEFT_BUTTON : TerminalEmulator.MOUSE_WHEELRIGHT_BUTTON;
+        for (int i = 0; i < Math.abs(steps); i++) sendMouseEventCode(event, button, true);
     }
 
     /** Perform a scroll, either from dragging the screen or by scrolling a mouse wheel. */
@@ -635,11 +678,19 @@ public final class TerminalView extends View {
     /** Overriding {@link View#onGenericMotionEvent(MotionEvent)}. */
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
-        if (mEmulator != null && event.isFromSource(InputDevice.SOURCE_MOUSE) && event.getAction() == MotionEvent.ACTION_SCROLL) {
-            // Handle mouse wheel scrolling.
-            boolean up = event.getAxisValue(MotionEvent.AXIS_VSCROLL) > 0.0f;
-            doScroll(event, up ? -3 : 3);
-            return true;
+        if (mEmulator != null && event.getActionMasked() == MotionEvent.ACTION_SCROLL
+            && (event.isFromSource(InputDevice.SOURCE_MOUSE) || event.isFromSource(InputDevice.SOURCE_TOUCHPAD))) {
+            float horizontal = event.getAxisValue(MotionEvent.AXIS_HSCROLL);
+            float vertical = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (mEmulator.isMouseTrackingActive()) {
+                if (horizontal == 0f && ((event.getMetaState() & KeyEvent.META_SHIFT_MASK) != 0 || mClient.readShiftKey())) {
+                    horizontal = -vertical;
+                    vertical = 0f;
+                }
+                if (horizontal != 0f) doHorizontalScroll(event, horizontal < 0f ? -1 : 1);
+            }
+            if (vertical != 0f) doScroll(event, vertical > 0f ? -3 : 3);
+            return vertical != 0f || (horizontal != 0f && mEmulator.isMouseTrackingActive());
         }
         return false;
     }
@@ -648,8 +699,12 @@ public final class TerminalView extends View {
     @Override
     @TargetApi(23)
     public boolean onTouchEvent(MotionEvent event) {
-        if (mEmulator == null) return true;
+        if (mEmulator == null || mLinkTouchHandledByWindow) return true;
         final int action = event.getAction();
+        if (action == MotionEvent.ACTION_DOWN) {
+            mShiftClickDownTime = (event.getMetaState() & KeyEvent.META_SHIFT_MASK) != 0 || mClient.readShiftKey()
+                ? event.getDownTime() : -1;
+        }
 
         if (isSelectingText()) {
             updateFloatingToolbarVisibility(event);
@@ -666,7 +721,8 @@ public final class TerminalView extends View {
                     CharSequence paste = clipData.getItemAt(0).coerceToText(getContext());
                     if (!TextUtils.isEmpty(paste)) mEmulator.paste(paste.toString());
                 }
-            } else if (mEmulator.isMouseTrackingActive()) { // BUTTON_PRIMARY.
+                return true;
+            } else if (mEmulator.isMouseTrackingActive() && !isShiftClick(event)) { // BUTTON_PRIMARY.
                 switch (event.getAction()) {
                     case MotionEvent.ACTION_DOWN:
                     case MotionEvent.ACTION_UP:
@@ -681,6 +737,10 @@ public final class TerminalView extends View {
 
         mGestureRecognizer.onTouchEvent(event);
         return true;
+    }
+
+    private boolean isShiftClick(MotionEvent event) {
+        return mShiftClickDownTime == event.getDownTime();
     }
 
     @Override

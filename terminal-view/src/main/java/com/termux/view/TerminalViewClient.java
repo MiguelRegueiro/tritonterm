@@ -28,6 +28,8 @@ public interface TerminalViewClient {
      */
     void onSingleTapUp(MotionEvent e);
 
+    default boolean onOpenLink(String url) { return false; }
+
     boolean shouldBackButtonBeMappedToEscape();
 
     boolean shouldEnforceCharBasedInput();

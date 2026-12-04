@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -15,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.tritonterm.android.config.TerminalConfig
 import com.tritonterm.android.config.TerminalConfigSyntaxHighlighter
 import com.tritonterm.android.R
+import com.tritonterm.android.MainActivity
 import com.tritonterm.android.terminal.TerminalSessionController
 import com.tritonterm.android.terminal.TerminalSessionHost
 import com.tritonterm.android.terminal.TerminalForegroundService
@@ -320,6 +323,21 @@ internal fun TerminalScreen() {
         }
     }
     val terminalViewHolder = remember { arrayOfNulls<TerminalView>(1) }
+    val activity = LocalActivity.current as? MainActivity
+    DisposableEffect(activity) {
+        val linkTap = TerminalShiftLinkTap(
+            isShiftHeld = { heldKeyboardModifiers.intValue and KeyHandler.KEYMOD_SHIFT != 0 },
+            terminal = {
+                if (showConfig || showDiagnostics || terminalProcessFinished) null
+                else terminalViewHolder[0]?.takeIf { it.isAttachedToWindow && it.isShown }
+            },
+            openLink = { url -> openTerminalLink(context, url) }
+        )
+        activity?.terminalShiftLinkTap = linkTap
+        onDispose {
+            if (activity != null && activity.terminalShiftLinkTap === linkTap) activity.terminalShiftLinkTap = null
+        }
+    }
     val appliedCursorConfig = remember { arrayOfNulls<TerminalConfig>(1) }
     val inputMethodManager = remember(context) {
         context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -483,7 +501,9 @@ internal fun TerminalScreen() {
                         setTextSize(terminalFontSize)
                         setTypeface(config.typeface(context))
                         setSpecialTypefaces(config.boxDrawingTypeface(context), config.nerdTypeface(context))
-                        setTerminalViewClient(TerminalCallbacks(zoomTerminal) { heldKeyboardModifiers.intValue })
+                        setTerminalViewClient(TerminalCallbacks(zoomTerminal, openLink = { url ->
+                            openTerminalLink(viewContext, url)
+                        }) { heldKeyboardModifiers.intValue })
                         setOnKeyListener { _, keyCode, event ->
                             if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
                                 false
@@ -1006,6 +1026,28 @@ internal fun TerminalScreen() {
     }
 }
 
+
+private fun openTerminalLink(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme())
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+    // Resolve a generic address first so verified app links do not take precedence over the browser.
+    val browserIntent = Intent(intent).setData(Uri.parse("https://example.invalid"))
+    val browser = context.packageManager.resolveActivity(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo?.packageName?.takeUnless { it == "android" }
+    if (browser != null) {
+        try {
+            context.startActivity(Intent(intent).setPackage(browser))
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Let Android offer its other handlers if the preferred browser is unavailable.
+        }
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+    }
+}
 
 private enum class SetupPhaseState { COMPLETE, ACTIVE, PENDING, FAILED }
 

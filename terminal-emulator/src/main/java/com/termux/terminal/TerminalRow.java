@@ -23,6 +23,7 @@ public final class TerminalRow {
     /** The style bits of each cell in the row. See {@link TextStyle}. */
     final long[] mStyle;
     private int[] mUnderlineColors;
+    private int[] mLinkIds;
     private boolean mHasImagePlaceholders;
     /** If this row might contain chars with width != 1, used for deactivating fast path */
     boolean mHasNonOneWidthOrSurrogateChars;
@@ -42,12 +43,14 @@ public final class TerminalRow {
         final int x2 = line.findStartOfColumn(sourceX2);
         boolean startingFromSecondHalfOfWideChar = (sourceX1 > 0 && line.wideDisplayCharacterStartingAt(sourceX1 - 1));
         final int[] sourceUnderline = this == line && mUnderlineColors != null ? mUnderlineColors.clone() : line.mUnderlineColors;
+        final int[] sourceLinks = this == line && mLinkIds != null ? mLinkIds.clone() : line.mLinkIds;
         final long[] sourceStyles = this == line ? mStyle.clone() : line.mStyle;
         final char[] sourceChars = (this == line) ? Arrays.copyOf(line.mText, line.mText.length) : line.mText;
         int latestNonCombiningWidth = 0;
         for (int i = x1; i < x2; i++) {
             char sourceChar = sourceChars[i];
             int codePoint = Character.isHighSurrogate(sourceChar) ? Character.toCodePoint(sourceChar, sourceChars[++i]) : sourceChar;
+            boolean splitWideCharacter = startingFromSecondHalfOfWideChar;
             if (startingFromSecondHalfOfWideChar) {
                 // Just treat copying second half of wide char as copying whitespace.
                 codePoint = ' ';
@@ -59,7 +62,8 @@ public final class TerminalRow {
                 sourceX1 += latestNonCombiningWidth;
                 latestNonCombiningWidth = w;
             }
-            setChar(destinationX, codePoint, sourceStyles[sourceX1], sourceUnderline == null ? 0 : sourceUnderline[sourceX1]);
+            int link = sourceLinks == null || splitWideCharacter ? 0 : sourceLinks[sourceX1];
+            setChar(destinationX, codePoint, sourceStyles[sourceX1], sourceUnderline == null ? 0 : sourceUnderline[sourceX1], link);
         }
     }
 
@@ -124,6 +128,7 @@ public final class TerminalRow {
         Arrays.fill(mText, ' ');
         Arrays.fill(mStyle, style);
         mUnderlineColors = null;
+        mLinkIds = null;
         mHasImagePlaceholders = false;
         mSpaceUsed = (short) mColumns;
         mHasNonOneWidthOrSurrogateChars = false;
@@ -131,7 +136,7 @@ public final class TerminalRow {
 
     // https://github.com/steven676/Android-Terminal-Emulator/commit/9a47042620bec87617f0b4f5d50568535668fe26
     public void setChar(int columnToSet, int codePoint, long style) {
-        setChar(columnToSet, codePoint, style, 0);
+        setChar(columnToSet, codePoint, style, 0, 0);
     }
 
     public int getUnderlineColor(int column) {
@@ -145,7 +150,16 @@ public final class TerminalRow {
 
     boolean hasImagePlaceholders() { return mHasImagePlaceholders; }
 
-    void setChar(int columnToSet, int codePoint, long style, int underlineColor) {
+    int getLinkId(int column) {
+        return mLinkIds == null ? 0 : mLinkIds[column];
+    }
+
+    private void setLinkId(int column, int link) {
+        if (mLinkIds == null && link != 0) mLinkIds = new int[mColumns];
+        if (mLinkIds != null) mLinkIds[column] = link;
+    }
+
+    void setChar(int columnToSet, int codePoint, long style, int underlineColor, int link) {
         if (codePoint == KittyGraphics.PLACEHOLDER) mHasImagePlaceholders = true;
         final int newCodePointDisplayWidth = WcWidth.width(codePoint);
         if (newCodePointDisplayWidth > 0) {
@@ -159,6 +173,7 @@ public final class TerminalRow {
                 mHasNonOneWidthOrSurrogateChars = true;
             } else {
                 mText[columnToSet] = (char) codePoint;
+                setLinkId(columnToSet, link);
                 return;
             }
         }
@@ -181,6 +196,11 @@ public final class TerminalRow {
         char[] text = mText;
         final int oldStartOfColumnIndex = findStartOfColumn(columnToSet);
         final int oldCodePointDisplayWidth = WcWidth.width(text, oldStartOfColumnIndex);
+        if (!newIsCombining) {
+            setLinkId(columnToSet, link);
+            if (newCodePointDisplayWidth == 2 && columnToSet + 1 < mColumns) setLinkId(columnToSet + 1, link);
+            else if (oldCodePointDisplayWidth == 2) setLinkId(columnToSet + 1, 0);
+        }
 
         // Get the number of elements in the mText array this column uses now
         int oldCharactersUsedForColumn;

@@ -10,6 +10,9 @@ import java.util.Arrays;
  */
 public final class TerminalBuffer {
 
+    private static final int MAX_LINK_SCAN_ROWS = 128;
+    private static final int MAX_LINK_SCAN_CHARS = 32_768;
+
     TerminalRow[] mLines;
     /** The length of {@link #mLines}. */
     int mTotalRows;
@@ -39,6 +42,39 @@ public final class TerminalBuffer {
 
     public String getTranscriptText() {
         return getSelectedText(0, -getActiveTranscriptRows(), mColumns, mScreenRows).trim();
+    }
+
+    int getLinkId(int column, int row) {
+        TerminalRow content = mLines[externalToInternalRow(row)];
+        return content == null ? 0 : content.getLinkId(column);
+    }
+
+    String getElioPreviewLinkAt(int column, int row) {
+        TerminalRow content = mLines[externalToInternalRow(row)];
+        return content == null ? null : TerminalLinks.elioPreviewAddressAt(content, column, mColumns);
+    }
+
+    String getPrintedLinkAt(int column, int row) {
+        int first = row;
+        int last = row;
+        while (first > -mActiveTranscriptRows && getLineWrap(first - 1)) {
+            first--;
+            if (last - first >= MAX_LINK_SCAN_ROWS) return null;
+        }
+        while (last < mScreenRows - 1 && getLineWrap(last)) {
+            last++;
+            if (last - first >= MAX_LINK_SCAN_ROWS) return null;
+        }
+        StringBuilder text = new StringBuilder();
+        int offset = 0;
+        for (int line = first; line <= last; line++) {
+            TerminalRow content = mLines[externalToInternalRow(line)];
+            if (content == null) return null;
+            if (line == row) offset = text.length() + content.findStartOfColumn(column);
+            if (content.getSpaceUsed() + text.length() > MAX_LINK_SCAN_CHARS) return null;
+            text.append(content.mText, 0, content.getSpaceUsed());
+        }
+        return TerminalLinks.printedAddressAt(text.toString(), offset);
     }
 
     public String getTranscriptTextWithoutJoinedLines() {
@@ -182,7 +218,8 @@ public final class TerminalBuffer {
     }
 
     public boolean getLineWrap(int row) {
-        return mLines[externalToInternalRow(row)].mLineWrap;
+        TerminalRow content = mLines[externalToInternalRow(row)];
+        return content != null && content.mLineWrap;
     }
 
     public void clearLineWrap(int row) {
@@ -332,7 +369,8 @@ public final class TerminalBuffer {
                     int offsetDueToCombiningChar = ((displayWidth <= 0 && currentOutputExternalColumn > 0) ? 1 : 0);
                     int outputColumn = currentOutputExternalColumn - offsetDueToCombiningChar;
                     int underlineColor = displayWidth > 0 ? oldLine.getUnderlineColor(currentOldCol) : 0;
-                    setChar(outputColumn, currentOutputExternalRow, codePoint, styleAtCol, underlineColor);
+                    int link = displayWidth > 0 ? oldLine.getLinkId(currentOldCol) : 0;
+                    setChar(outputColumn, currentOutputExternalRow, codePoint, styleAtCol, underlineColor, link);
 
                     if (displayWidth > 0) {
                         if (oldCursorRow == externalOldRow && oldCursorColumn == currentOldCol) {
@@ -463,14 +501,14 @@ public final class TerminalBuffer {
     }
 
     public void setChar(int column, int row, int codePoint, long style) {
-        setChar(column, row, codePoint, style, 0);
+        setChar(column, row, codePoint, style, 0, 0);
     }
 
-    void setChar(int column, int row, int codePoint, long style, int underlineColor) {
+    void setChar(int column, int row, int codePoint, long style, int underlineColor, int link) {
         if (row >= mScreenRows || column >= mColumns)
             throw new IllegalArgumentException("row=" + row + ", column=" + column + ", mScreenRows=" + mScreenRows + ", mColumns=" + mColumns);
         row = externalToInternalRow(row);
-        allocateFullLineIfNecessary(row).setChar(column, codePoint, style, underlineColor);
+        allocateFullLineIfNecessary(row).setChar(column, codePoint, style, underlineColor, link);
     }
 
     public long getStyleAt(int externalRow, int column) {

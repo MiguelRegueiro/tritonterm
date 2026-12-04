@@ -3,13 +3,19 @@ package com.tritonterm.android
 import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import com.tritonterm.android.ui.TritonTermApp
+import com.tritonterm.android.ui.TerminalShiftLinkTap
 
 class MainActivity : ComponentActivity() {
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    internal var terminalShiftLinkTap: TerminalShiftLinkTap? = null
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        terminalShiftLinkTap?.dispatch(event) { super.dispatchTouchEvent(it) } ?: super.dispatchTouchEvent(event)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

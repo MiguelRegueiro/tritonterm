@@ -6,9 +6,92 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class TerminalEmulatorTest {
+
+    @Test
+    public void horizontalMouseWheelReportsDirectionAndPointerCell() {
+        RecordingOutput output = new RecordingOutput();
+        TerminalEmulator emulator = new TerminalEmulator(output, 80, 24, 100, null);
+        append(emulator, "\033[?1000h\033[?1006h");
+
+        emulator.sendMouseEvent(TerminalEmulator.MOUSE_WHEELLEFT_BUTTON, 45, 5, true);
+        emulator.sendMouseEvent(TerminalEmulator.MOUSE_WHEELRIGHT_BUTTON, 45, 5, true);
+
+        assertEquals("\033[<66;45;5M\033[<67;45;5M", output.written.toString());
+    }
+
+    @Test
+    public void detectsPrintedUrlsAcrossSoftWrapsInScrollback() {
+        TerminalEmulator emulator = new TerminalEmulator(new RecordingOutput(), 16, 2, 100, null);
+        String url = "https://example.org/a(b)";
+        append(emulator, "界 (" + url + ").\r\nnext");
+
+        assertEquals(url, emulator.getLinkAt(5, -1));
+        assertEquals(url, emulator.getLinkAt(3, 0));
+        assertNull(emulator.getLinkAt(12, 0));
+        assertNull(emulator.getLinkAt(0, 1));
+    }
+
+    @Test
+    public void osc8LinksFollowWideCellsThroughInsertReflowAndOverwrite() {
+        TerminalEmulator emulator = new TerminalEmulator(new RecordingOutput(), 20, 5, 100, null);
+        String url = "https://example.org/path;detail";
+        append(emulator, "\033]8;id=page;" + url + "\033\\界page\033]8;;\007 text");
+
+        assertEquals(url, emulator.getLinkAt(0, 0));
+        assertEquals(url, emulator.getLinkAt(1, 0));
+        assertNull(emulator.getLinkAt(6, 0));
+        append(emulator, "\r\033[@");
+        assertNull(emulator.getLinkAt(0, 0));
+        assertEquals(url, emulator.getLinkAt(2, 0));
+        append(emulator, "\033[1;12H");
+        emulator.resize(9, 5);
+        assertEquals(url, emulator.getLinkAt(2, 0));
+        append(emulator, "\033[1;3Hx");
+        assertNull(emulator.getLinkAt(1, 0));
+        assertNull(emulator.getLinkAt(2, 0));
+        assertEquals(url, emulator.getLinkAt(3, 0));
+        append(emulator, "\033[2J");
+        assertNull(emulator.getLinkAt(3, 0));
+    }
+
+    @Test
+    public void osc8OnlyOpensWebTargetsAndTakesPrecedenceOverPrintedUrls() {
+        TerminalEmulator emulator = new TerminalEmulator(new RecordingOutput(), 48, 3, 100, null);
+        append(emulator, "\033]8;;intent://example.org\007unavailable\033]8;;\007\r\n");
+        append(emulator, "\033]8;;https://example.org/actual\007https://example.org/label\033]8;;\007");
+
+        assertNull(emulator.getLinkAt(0, 0));
+        assertEquals("https://example.org/actual", emulator.getLinkAt(8, 1));
+        assertNull(emulator.getLinkAt(26, 1));
+    }
+
+    @Test
+    public void elioMarkdownPreviewOpensTheVisibleDestinationFromItsLabel() {
+        TerminalEmulator emulator = new TerminalEmulator(new RecordingOutput(), 62, 5, 100, null);
+        append(emulator, "\033]1337;SetUserVar=elio=MQ==\007\033[?1049h");
+        append(emulator, "open \033[1;4;36mThe example\033[22;24;39m \033[4;36m(https://example.org/a(b))\033[0m now");
+
+        assertEquals("https://example.org/a(b)", emulator.getLinkAt(7, 0));
+        assertEquals("https://example.org/a(b)", emulator.getLinkAt(23, 0));
+        assertNull(emulator.getLinkAt(2, 0));
+        assertNull(emulator.getLinkAt(16, 0));
+    }
+
+    @Test
+    public void elioMarkdownPreviewDoesNotOpenClippedOrHiddenDestinations() {
+        TerminalEmulator emulator = new TerminalEmulator(new RecordingOutput(), 62, 5, 100, null);
+        append(emulator, "\033]1337;SetUserVar=elio=MQ==\007\033[?1049h");
+        append(emulator, "\033[1;4;36mClipped\033[22;24;39m \033[4;36m(https://example.org/a(b)\033[0m │\r\n");
+        append(emulator, "\033[1;4;36mHidden\033[0m │");
+
+        assertNull(emulator.getLinkAt(1, 0));
+        assertNull(emulator.getLinkAt(15, 0));
+        assertNull(emulator.getLinkAt(1, 1));
+    }
 
     @Test
     public void synchronizedUpdateModeCanSpanOutputChunksAndEndsOnReset() {
