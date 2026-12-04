@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - chroot-ng is now the default for Arch sessions. PRoot remains available in Config.
+- Terminal notifications use a muted gold accent.
 
 ### Fixed
 
