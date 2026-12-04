@@ -9,6 +9,10 @@
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
@@ -39,6 +43,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/diagnostics_file_paths" />
         </provider>
+        <provider
+            android:name=".terminal.ArchOpenWithFiles"
+            android:authorities="${applicationId}.open-with"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <provider
             android:name=".terminal.ArchClipboardDocuments"
             android:authorities="${applicationId}.clipboard.documents"

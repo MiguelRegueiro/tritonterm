@@ -329,9 +329,18 @@ internal val ARCH_FISH_INIT = """
             command elio ${'$'}argv
         end
     end
-    function elio --description 'TritonTerm elio key maps, previews, and clipboard'
+    function elio --description 'TritonTerm integration for elio'
         set -lx ELIO_IMAGE_PREVIEWS 1
         set -lx ELIO_CLIPBOARD_OSC52 1
+        set -l open_with "${ArchOpenWith.GUEST_DIRECTORY}"
+        if test -x /usr/bin/gio; and test -x /usr/bin/python3; and test -x "${'$'}open_with/bin/gio"
+            and "${'$'}open_with/bin/gio" --tritonterm-open-with-probe 2>/dev/null
+            if not set -q XDG_DATA_DIRS[1]; or test -z "${'$'}XDG_DATA_DIRS"
+                set -fx --path XDG_DATA_DIRS /usr/local/share /usr/share
+            end
+            set -fx --path XDG_DATA_DIRS ${'$'}XDG_DATA_DIRS "${'$'}open_with"
+            set -fx --path PATH "${'$'}open_with/bin" ${'$'}PATH
+        end
         set -l broker
         set -l clipboard_dir
         if not set -q WAYLAND_DISPLAY; and not set -q WAYLAND_SOCKET; and not set -q DISPLAY
@@ -460,6 +469,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
         sharedFolderBindings = ArchSharedFolders.mountedStorage(context)?.let { storage ->
             ArchSharedFolders.prepareBindings(ArchLinuxArmBootstrap.rootfs(context), storage)
         }.orEmpty()
+        ArchOpenWith.install(context, ArchLinuxArmBootstrap.rootfs(context), sharedFolderBindings)
     }
 
     override fun start(context: Context, client: TerminalSessionClient): TerminalSession {

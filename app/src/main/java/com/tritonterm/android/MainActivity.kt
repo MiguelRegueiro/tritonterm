@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import com.tritonterm.android.terminal.ArchOpenWith
 import com.tritonterm.android.ui.TritonTermApp
 import com.tritonterm.android.ui.TerminalShiftLinkTap
 
@@ -31,5 +32,15 @@ class MainActivity : ComponentActivity() {
         ) {
             requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ArchOpenWith.resumed(this)
+    }
+
+    override fun onPause() {
+        ArchOpenWith.paused(this)
+        super.onPause()
     }
 }
