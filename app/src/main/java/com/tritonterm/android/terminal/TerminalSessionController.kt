@@ -302,6 +302,13 @@ internal object ArchGuestEnvironment {
 private const val GUEST_CONFIG_CACHE = "tritonterm-config"
 
 internal val ARCH_FISH_INIT = """
+    if status is-interactive; and not abbr --query codex
+        function __tritonterm_expand_codex
+            command --query codex; and not functions --query codex; or return 1
+            printf '%s\n' 'codex -s workspace-write'
+        end
+        abbr --add codex --function __tritonterm_expand_codex
+    end
     # Fastfetch searches the user's config first, then the XDG config directories.
     if test -r /tmp/$GUEST_CONFIG_CACHE/${FastfetchConfig.CONFIG_ASSET}
         if not set -q XDG_CONFIG_DIRS[1]; or test -z "${'$'}XDG_CONFIG_DIRS"
