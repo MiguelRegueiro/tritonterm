@@ -106,6 +106,7 @@ dependencies {
     implementation("org.bouncycastle:bcpg-jdk18on:1.80.2")
     implementation("org.bouncycastle:bcprov-jdk18on:1.80.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")

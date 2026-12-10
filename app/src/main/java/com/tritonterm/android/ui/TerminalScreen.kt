@@ -19,6 +19,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -49,7 +51,16 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu as MenuIcon
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -64,6 +75,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,6 +120,7 @@ import com.tritonterm.android.terminal.TerminalSetupStage
 import com.tritonterm.android.terminal.TerminalCallbacks
 import com.tritonterm.android.terminal.TerminalClipboardSupport
 import com.tritonterm.android.config.TerminalKeyAction
+import com.tritonterm.android.update.AppUpdates
 import com.termux.terminal.KeyHandler
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalTrace
@@ -299,6 +312,9 @@ internal fun TerminalScreen() {
             terminalController.detachView()
         }
     }
+    val updateState by AppUpdates.state.collectAsState()
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
+    var continueUpdate by rememberSaveable { mutableStateOf(false) }
     var showConfig by remember { mutableStateOf(false) }
     var configText by remember { mutableStateOf("") }
     var showDiagnostics by remember { mutableStateOf(false) }
@@ -324,11 +340,19 @@ internal fun TerminalScreen() {
     }
     val terminalViewHolder = remember { arrayOfNulls<TerminalView>(1) }
     val activity = LocalActivity.current as? MainActivity
+    var activityResumed by remember(activity) { mutableStateOf(activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) }
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, _ ->
+            activityResumed = activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
     DisposableEffect(activity) {
         val linkTap = TerminalShiftLinkTap(
             isShiftHeld = { heldKeyboardModifiers.intValue and KeyHandler.KEYMOD_SHIFT != 0 },
             terminal = {
-                if (showConfig || showDiagnostics || terminalProcessFinished) null
+                if (showUpdates || showConfig || showDiagnostics || terminalProcessFinished) null
                 else terminalViewHolder[0]?.takeIf { it.isAttachedToWindow && it.isShown }
             },
             openLink = { url -> openTerminalLink(context, url) }
@@ -354,8 +378,8 @@ internal fun TerminalScreen() {
             view.post { inputMethodManager.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT) }
         }
     }
-    LaunchedEffect(useSystemKeyboard, keyboardVisible) {
-        if (useSystemKeyboard && keyboardVisible) {
+    LaunchedEffect(useSystemKeyboard, keyboardVisible, showUpdates, showConfig, showDiagnostics) {
+        if (useSystemKeyboard && keyboardVisible && !showUpdates && !showConfig && !showDiagnostics) {
             // Let Compose move the terminal into its system-keyboard layout before
             // asking Android to attach the IME to its view.
             delay(120)
@@ -388,11 +412,46 @@ internal fun TerminalScreen() {
         }
     }
     val openDiagnostics: () -> Unit = {
+        hideSystemKeyboard()
         diagnosticEvents = runCatching { TerminalDiagnostics.recentEvents(context) }.getOrDefault(emptyList())
         recorderStatusText = TerminalDiagnostics.recorderStatusText(context)
         crashRecords = TerminalDiagnostics.guestCrashRecords(context)
         diagnosticsMessage = ""
         showDiagnostics = true
+    }
+    val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+    val launchVerifiedUpdate = {
+        AppUpdates.prepareInstall(context) { intent ->
+            if (showUpdates && activityResumed && !ArchLinuxArmInstaller.state.value.running) installer.launch(intent)
+        }
+    }
+    val allowInstalls = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (showUpdates && !ArchLinuxArmInstaller.state.value.running) {
+            if (context.packageManager.canRequestPackageInstalls()) {
+                continueUpdate = true
+            } else {
+                Toast.makeText(context, "Allow TritonTerm to install app updates in Android Settings.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    LaunchedEffect(continueUpdate, updateState.operation, updateState.downloaded, updateState.failed, showUpdates, activityResumed, installState.running) {
+        if (continueUpdate && updateState.operation == null) {
+            if (updateState.failed) {
+                continueUpdate = false
+            } else if (updateState.downloaded && showUpdates && activityResumed && !installState.running) {
+                continueUpdate = false
+                if (context.packageManager.canRequestPackageInstalls()) {
+                    launchVerifiedUpdate()
+                } else {
+                    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", context.packageName, null))
+                    try {
+                        allowInstalls.launch(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "Open Android Settings to allow app installs from TritonTerm.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
     if (showConfig) {
         TerminalConfigScreen(
@@ -413,6 +472,20 @@ internal fun TerminalScreen() {
                     showConfig = false
                     null
                 }
+            }
+        )
+    } else if (showUpdates) {
+        AppUpdatesScreen(
+            state = updateState,
+            canInstall = !installState.running,
+            onDismiss = {
+                continueUpdate = false
+                showUpdates = false
+            },
+            onCheck = { AppUpdates.check(context) },
+            onUpdate = {
+                continueUpdate = true
+                if (!updateState.downloaded) AppUpdates.download(context)
             }
         )
     } else if (showDiagnostics) {
@@ -442,19 +515,6 @@ internal fun TerminalScreen() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Spacer(Modifier.weight(1f))
-            TextButton(
-                onClick = {
-                    configText = configFile.readText()
-                    showConfig = true
-                },
-                modifier = topActionModifier,
-                contentPadding = topActionPadding
-            ) { Text("Config", fontSize = 12.sp) }
-            TextButton(
-                onClick = openDiagnostics,
-                modifier = topActionModifier,
-                contentPadding = topActionPadding
-            ) { Text("Logs", fontSize = 12.sp) }
             if (terminalInteractive) {
                 TextButton(
                     onClick = toggleKeyboardMode,
@@ -475,6 +535,19 @@ internal fun TerminalScreen() {
                     Text(if (keyboardVisible) "Hide" else "Show", fontSize = 11.sp)
                 }
             }
+            TerminalMenu(
+                updateAvailable = updateState.release != null,
+                onConfig = {
+                    hideSystemKeyboard()
+                    configText = configFile.readText()
+                    showConfig = true
+                },
+                onUpdates = {
+                    hideSystemKeyboard()
+                    showUpdates = true
+                },
+                onLogs = openDiagnostics
+            )
         }
 
         if (terminalInteractive && installState.featureWarnings.isNotEmpty()) {
@@ -1026,6 +1099,57 @@ internal fun TerminalScreen() {
     }
 }
 
+
+@Composable
+private fun TerminalMenu(
+    updateAvailable: Boolean,
+    onConfig: () -> Unit,
+    onUpdates: () -> Unit,
+    onLogs: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.size(32.dp),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+        ) {
+            BadgedBox(badge = { if (updateAvailable) Badge(containerColor = UpdateGold) }) {
+                Icon(
+                    Icons.Filled.MenuIcon,
+                    contentDescription = if (updateAvailable) "Menu, app update available" else "Menu",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("tritonterm.conf", fontSize = 12.sp) }, modifier = Modifier.height(40.dp), onClick = {
+                expanded = false
+                onConfig()
+            })
+            DropdownMenuItem(
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (updateAvailable) {
+                            Badge(containerColor = UpdateGold)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text("Updates", fontSize = 12.sp)
+                    }
+                },
+                modifier = Modifier.height(40.dp),
+                onClick = {
+                    expanded = false
+                    onUpdates()
+                }
+            )
+            DropdownMenuItem(text = { Text("Logs", fontSize = 12.sp) }, modifier = Modifier.height(40.dp), onClick = {
+                expanded = false
+                onLogs()
+            })
+        }
+    }
+}
 
 private fun openTerminalLink(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme())

@@ -30,7 +30,7 @@ that accept document clips can paste the selection.
 ## Switch Arch runtimes
 
 Interactive Arch sessions default to chroot-ng. Older configs may already contain `arch_runtime proot`.
-In **Config**, comment out that line to use the app default, or set `arch_runtime chroot-ng` to select it explicitly.
+In **Menu → tritonterm.conf**, comment out that line to use the app default, or set `arch_runtime chroot-ng` to select it explicitly.
 To use PRoot, set `arch_runtime proot`. Force-stop and reopen TritonTerm after changing the setting.
 Both runtimes use the same installed Arch environment. Initial setup uses PRoot.
 

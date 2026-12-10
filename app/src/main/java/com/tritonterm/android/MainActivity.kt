@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import com.tritonterm.android.terminal.ArchOpenWith
 import com.tritonterm.android.ui.TritonTermApp
 import com.tritonterm.android.ui.TerminalShiftLinkTap
+import com.tritonterm.android.update.AppUpdates
 
 class MainActivity : ComponentActivity() {
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ArchOpenWith.resumed(this)
+        AppUpdates.check(this)
     }
 
     override fun onPause() {

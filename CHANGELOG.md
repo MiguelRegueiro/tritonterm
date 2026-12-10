@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Check for and install official TritonTerm updates from **Menu → Updates**.
 - Mount Android shared storage at `~/Shared` and expose its public folders as XDG user directories.
 - Copy files and folders from elio to the Android clipboard.
 - Open files in Android apps from elio’s **Open With** menu.
@@ -18,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- chroot-ng is now the default for Arch sessions. PRoot remains available in Config.
+- chroot-ng is now the default for Arch sessions. PRoot remains available in `tritonterm.conf`.
 - Terminal notifications use a muted gold accent.
 
 ### Fixed

@@ -16,6 +16,8 @@ The script creates a signing key at `~/.config/tritonterm/testing.jks` and reuse
 
 Install Testing APKs you built yourself or received from a developer you trust. Existing local APKs built with the older `com.tritonterm.android` ID keep their existing data. The first install of Testing creates a fresh environment. Back up files from the older app before uninstalling it.
 
+The Testing app checks a separate GitHub prerelease tagged `testing-latest`; no Testing release needs to exist for the app to work. When a Testing release is eventually published, attach exactly one APK named `tritonterm-testing-<version-name>-<version-code>.apk`, using the actual Android version name and numeric version code from that APK. Replace the prerelease asset when publishing a newer build. The updater uses the version code to find newer builds and verifies the APK's version, package ID, and signing certificate against the installed Testing app before offering installation. Builds signed with another Testing key cannot update it. The stable app continues to check stable releases only.
+
 For a custom Testing key, set `TRITONTERM_TESTING_KEYSTORE`, `TRITONTERM_TESTING_STORE_PASSWORD`, `TRITONTERM_TESTING_KEY_ALIAS`, and `TRITONTERM_TESTING_KEY_PASSWORD`. Use a key dedicated to Testing.
 
 ### Image selection

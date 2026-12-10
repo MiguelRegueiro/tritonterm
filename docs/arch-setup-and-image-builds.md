@@ -34,7 +34,7 @@ Setup keeps the verified image through extraction and keyring initialization. Su
 
 ## Android shared folders
 
-Open **Config → Android folders**, grant shared storage access in Android, and start a new Arch session. **Home → Shared** opens the same storage as Android’s Files app, including `Android`, `DCIM`, and `Download`. Both Arch runtimes use the same shared files.
+Open **Menu → tritonterm.conf → Android folders**, grant shared storage access in Android, and start a new Arch session. **Home → Shared** opens the same storage as Android’s Files app, including `Android`, `DCIM`, and `Download`. Both Arch runtimes use the same shared files.
 
 In elio’s **Places**, Downloads opens `~/Shared/Download`. Documents, Pictures, Music, and Videos work the same way through the XDG user directories, regardless of your phone’s language. TritonTerm upgrades its previous shortcuts and preserves your custom paths.
 
