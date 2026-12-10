@@ -146,12 +146,11 @@ internal object TerminalSessionHost {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         runCatching {
             val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            manager.getHistoricalProcessExitReasons(context.packageName, 0, 5).forEach { info ->
-                TerminalDiagnostics.record(
-                    context,
-                    "android_app_process_exit_history",
-                    "historical_exit",
-                    mapOf(
+            val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 5).map { info ->
+                HistoricalAppExit(
+                    timestamp = info.timestamp,
+                    key = "${info.timestamp}:${info.pid}:${info.reason}:${info.status}",
+                    details = mapOf(
                         "scope" to "application_process_only",
                         "process_name" to info.processName,
                         "pid" to info.pid,
@@ -166,6 +165,7 @@ internal object TerminalSessionHost {
                     )
                 )
             }
+            TerminalDiagnostics.recordNewAppExitHistory(context, exits)
         }.onFailure { failure ->
             TerminalDiagnostics.record(
                 context,
@@ -520,20 +520,24 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 "PROOT_PERF_TIMING=1"
             ) else emptyArray()
         val startedAt = System.nanoTime()
-        TerminalDiagnostics.record(
-            context,
-            "proot_crash_recorder",
-            "configured",
-            mapOf(
-                "enabled" to true,
-                "output" to TerminalDiagnostics.crashFile(context).absolutePath,
-                "output_parent_exists" to TerminalDiagnostics.crashFile(context).parentFile?.isDirectory,
-                "output_parent_writable" to TerminalDiagnostics.crashFile(context).parentFile?.canWrite(),
-                "forwarded_by_pr_cli" to true
+        if (runtime == "proot") {
+            TerminalDiagnostics.record(
+                context,
+                "proot_crash_recorder",
+                "configured",
+                mapOf(
+                    "enabled" to true,
+                    "output" to TerminalDiagnostics.crashFile(context).absolutePath,
+                    "output_parent_exists" to TerminalDiagnostics.crashFile(context).parentFile?.isDirectory,
+                    "output_parent_writable" to TerminalDiagnostics.crashFile(context).parentFile?.canWrite(),
+                    "forwarded_by_pr_cli" to true
+                )
             )
-        )
+        }
         TerminalDiagnostics.record(context, "shell_startup", "launch_requested", mapOf("executable" to cli))
-        val crashLogOffset = TerminalDiagnostics.crashFile(context).takeIf(File::isFile)?.length() ?: 0L
+        val crashLogOffset = if (runtime == "proot") {
+            TerminalDiagnostics.crashFile(context).takeIf(File::isFile)?.length() ?: 0L
+        } else 0L
         return try {
             TerminalSession(
                 cli,
@@ -553,7 +557,7 @@ internal class ArchLinuxArmBackend : TerminalBackend {
                 it.setGraphicsTransfer(GuestGraphicsTransfer(
                     guestRoot, cache, android.os.Environment.getExternalStorageDirectory(), storageBindings
                 ))
-                TerminalDiagnostics.confirmCrashRecorder(context, crashLogOffset)
+                if (runtime == "proot") TerminalDiagnostics.confirmCrashRecorder(context, crashLogOffset)
                 TerminalDiagnostics.record(
                     context,
                     "shell_startup",
@@ -650,7 +654,7 @@ internal class TritonSessionClient(private val context: Context) : TerminalSessi
                 context,
                 "terminal_process",
                 "identity_observed",
-                mapOf("pid" to livePid, "scope" to "PTY_managed_top_level_process_pr_cli_execs_into_proot")
+                mapOf("pid" to livePid, "scope" to "PTY_managed_top_level_runtime_process")
             )
         }
         // Startup markers and captured setup output are only relevant until the shell is
@@ -712,7 +716,7 @@ internal class TritonSessionClient(private val context: Context) : TerminalSessi
                 "exit_code" to status,
                 "termination_kind" to if (status < 0) "signal_observed_by_terminal_session" else "exit_status",
                 "signal_number" to TerminalSessionRecovery.signalNumber(status),
-                "observed_process_scope" to "PTY_managed_top_level_process_pr_cli_execs_into_proot",
+                "observed_process_scope" to "PTY_managed_top_level_runtime_process",
                 "terminal_session_pid" to reportedPid,
                 "terminal_session_pid_source" to when {
                     observedProcessPid != null -> "captured_while_session_was_alive"

@@ -213,23 +213,27 @@ internal fun DiagnosticsScreen(
                     }
                 }
                 item(key = "search_filter") {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Search logs") },
-                        leadingIcon = { SearchGlyph() },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF353535),
-                            unfocusedBorderColor = Color(0xFF353535),
-                            disabledBorderColor = Color(0xFF353535),
-                            focusedContainerColor = Color.Black,
-                            unfocusedContainerColor = Color.Black,
-                            disabledContainerColor = Color.Black
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text("Search logs") },
+                            leadingIcon = { SearchGlyph() },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFF353535),
+                                unfocusedBorderColor = Color(0xFF353535),
+                                disabledBorderColor = Color(0xFF353535),
+                                focusedContainerColor = Color.Black,
+                                unfocusedContainerColor = Color.Black,
+                                disabledContainerColor = Color.Black
+                            )
                         )
-                    )
+                        Text("Tap a log to see its details.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                 }
 
                 if (visibleEvents.isEmpty()) {

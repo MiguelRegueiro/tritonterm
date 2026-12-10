@@ -46,6 +46,33 @@ internal data class DiagnosticEvent(
 
 internal data class GuestCrashRecord(val id: Int, val summary: String, val raw: String)
 
+internal data class HistoricalAppExit(val timestamp: Long, val key: String, val details: Map<String, Any?>)
+
+internal fun newHistoricalAppExits(exits: List<HistoricalAppExit>, cutoff: Long, seen: Set<String>): List<HistoricalAppExit> =
+    exits.filter { it.timestamp > cutoff && it.key !in seen }
+
+internal fun latestLogClearTime(lines: Sequence<String>): Long = lines.mapNotNull { line ->
+    runCatching {
+        val event = JSONObject(line)
+        if (event.optString("phase") == "diagnostics_logs" && event.optString("status") == "cleared") {
+            Instant.parse(event.getString("time")).toEpochMilli()
+        } else null
+    }.getOrNull()
+}.maxOrNull() ?: 0L
+
+internal fun isHistoricalExitAtOrBefore(line: String, cutoff: Long): Boolean {
+    if (cutoff <= 0L) return false
+    return runCatching {
+        val event = JSONObject(line)
+        if (event.optString("phase") != "android_app_process_exit_history" || event.optString("status") != "historical_exit") {
+            false
+        } else {
+            val timestamp = event.optJSONObject("details")?.optLong("timestamp_ms", 0L) ?: 0L
+            timestamp > 0L && timestamp <= cutoff
+        }
+    }.getOrDefault(false)
+}
+
 internal object TerminalDiagnostics {
     private const val MAX_OUTPUT_CHARS = 16_000
     private const val MAX_OUTPUT_TOTAL_CHARS = 300_000L
@@ -53,6 +80,9 @@ internal object TerminalDiagnostics {
     private const val MAX_RECENT_EVENTS = 120
     private const val MAX_RECENT_EVENT_CHARS = 80_000
     private const val MAX_NATIVE_LOG_BYTES = 512 * 1024
+    private const val EXIT_HISTORY_PREFS = "diagnostic-exit-history"
+    private const val EXIT_HISTORY_CUTOFF = "cleared_at_ms"
+    private const val EXIT_HISTORY_SEEN = "seen"
     private val outputCharacters = AtomicLong()
     private val outputWriter = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "terminal-diagnostics-output").apply { isDaemon = true }
@@ -82,12 +112,32 @@ internal object TerminalDiagnostics {
     fun clear(context: Context) {
         check(flushProcessOutput()) { "Timed out while flushing terminal output before clearing logs." }
         synchronized(this) {
+            check(context.getSharedPreferences(EXIT_HISTORY_PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(EXIT_HISTORY_CUTOFF, System.currentTimeMillis())
+                .remove(EXIT_HISTORY_SEEN).commit()) { "Could not save the log clear time." }
             listOf(file(context), crashFile(context)).forEach { logFile ->
                 FileOutputStream(logFile, false).use { it.fd.sync() }
             }
             outputCharacters.set(0L)
             record(context, "diagnostics_logs", "cleared")
         }
+    }
+
+    fun recordNewAppExitHistory(context: Context, exits: List<HistoricalAppExit>) {
+        val prefs = context.getSharedPreferences(EXIT_HISTORY_PREFS, Context.MODE_PRIVATE)
+        val cutoff = if (prefs.contains(EXIT_HISTORY_CUTOFF)) {
+            prefs.getLong(EXIT_HISTORY_CUTOFF, 0L)
+        } else {
+            val previousClear = file(context).takeIf(File::isFile)?.useLines { latestLogClearTime(it) } ?: 0L
+            prefs.edit().putLong(EXIT_HISTORY_CUTOFF, previousClear).apply()
+            previousClear
+        }
+        val seen = prefs.getStringSet(EXIT_HISTORY_SEEN, emptySet()).orEmpty()
+        val newExits = newHistoricalAppExits(exits, cutoff, seen)
+        newExits.forEach { record(context, "android_app_process_exit_history", "historical_exit", it.details) }
+        // Android returns at most five records here; retain recent identities for deduplication.
+        val retained = (seen + exits.map { it.key }).toList().takeLast(50).toSet()
+        prefs.edit().putStringSet(EXIT_HISTORY_SEEN, retained).apply()
     }
 
     fun appendProcessOutput(context: Context, stream: String, text: String) {
@@ -106,8 +156,10 @@ internal object TerminalDiagnostics {
         check(diagnosticsFile.isFile) { "Internal diagnostics file is missing: ${diagnosticsFile.absolutePath}" }
         val selected = ArrayList<String>()
         var chars = 0
+        val cutoff = context.getSharedPreferences(EXIT_HISTORY_PREFS, Context.MODE_PRIVATE).getLong(EXIT_HISTORY_CUTOFF, 0L)
         for (line in diagnosticsFile.readLines(Charsets.UTF_8).asReversed()) {
             if (line.isBlank()) continue
+            if (isHistoricalExitAtOrBefore(line, cutoff)) continue
             if (selected.size >= MAX_RECENT_EVENTS || chars + line.length > MAX_RECENT_EVENT_CHARS) break
             selected += line
             chars += line.length + 1
@@ -131,9 +183,18 @@ internal object TerminalDiagnostics {
                         details.optString(key).takeIf(String::isNotBlank)
                     }
                 }
-                val summary = summarizeDiagnosticEvent(phase, status, error ?: output)
+                val summary = when {
+                    phase == "proot_launch" && details.optString("engine") == "chroot-ng" ->
+                        summarizeDiagnosticEvent("chroot-ng_launch", status, error)
+                    phase == "android_app_process_exit_history" && status == "historical_exit" ->
+                        summarizeDiagnosticEvent("earlier_android_process_exit", details.optString("reason", "unknown"))
+                    else -> summarizeDiagnosticEvent(phase, status, error ?: output)
+                }
                 val timestamp = json.optString("time")
-                val eventInstant = timestamp.takeIf(String::isNotBlank)
+                val historicalTime = if (phase == "android_app_process_exit_history" && status == "historical_exit") {
+                    details.optLong("timestamp_ms", 0L).takeIf { it > 0L }?.let(Instant::ofEpochMilli)
+                } else null
+                val eventInstant = historicalTime ?: timestamp.takeIf(String::isNotBlank)
                     ?.let { value -> runCatching { Instant.parse(value) }.getOrNull() }
                     ?: json.optLong("time_unix_ms", 0L)
                         .takeIf { it > 0L }
