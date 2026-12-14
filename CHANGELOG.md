@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Testing build notifications show **TritonTerm Testing**.
 - elio copies file names and paths to the Android clipboard over OSC 52.
 - Ctrl+V and the long-press Paste action can paste copied items in elio.
+- The config editor keeps more context below the caret as the keyboard opens.
 
 ## [1.1.0]
 

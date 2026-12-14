@@ -1271,6 +1271,7 @@ private fun formatElapsed(seconds: Long): String {
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TerminalConfigScreen(
     text: String,
@@ -1326,7 +1327,9 @@ private fun TerminalConfigScreen(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .imePadding()
+                // Reserve the keyboard's final space at the start of its animation,
+                // so the editor can reveal the caret while the keyboard opens.
+                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {

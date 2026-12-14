@@ -51,15 +51,17 @@ internal fun ConfigTextEditor(
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val density = LocalDensity.current
     val caretMargin = with(density) { 8.dp.toPx() }
+    val spaceBelowCaret = viewport.height * 0.25f
 
-    LaunchedEffect(focused, value.selection, value.text, viewport, textLayout, caretMargin) {
+    LaunchedEffect(focused, value.selection, value.text, viewport, textLayout, caretMargin, spaceBelowCaret) {
         if (!focused || viewport.height == 0) return@LaunchedEffect
         // Coalesce focus/selection/layout changes in the same frame. Read the
         // latest layout after the resized viewport has been measured.
         withFrameNanos { }
         val layout = textLayout ?: return@LaunchedEffect
         val offset = value.selection.end.coerceIn(0, layout.layoutInput.text.length)
-        caretRequester.bringIntoView(layout.getCursorRect(offset).inflate(caretMargin))
+        val caret = layout.getCursorRect(offset).inflate(caretMargin)
+        caretRequester.bringIntoView(caret.copy(bottom = caret.bottom + spaceBelowCaret))
     }
 
     Surface(
@@ -76,6 +78,8 @@ internal fun ConfigTextEditor(
                 Modifier.fillMaxSize()
                     .onSizeChanged { viewport = it }
                     .verticalScroll(scroll)
+                    // Let the last line scroll up too, leaving context below it.
+                    .padding(bottom = with(density) { if (focused) spaceBelowCaret.toDp() else 0.dp })
             ) {
                 BasicTextField(
                     value = value,
