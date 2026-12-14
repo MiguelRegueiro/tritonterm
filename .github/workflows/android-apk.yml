@@ -109,9 +109,23 @@ jobs:
         run: ./scripts/apk-build-steps/prepare-gradle.sh :app:testDebugUnitTest
 
       - name: Allocate a monotonically increasing Android version code
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version_code=$((202612000 + GITHUB_RUN_NUMBER))
+          # Workflow run numbers can restart when a workflow is recreated. The
+          # base must exceed every code shipped before this workflow existed.
+          version_code=$((202613000 + GITHUB_RUN_NUMBER))
+          previous_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          gh release download "$previous_tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern tritonterm.apk --dir "$RUNNER_TEMP/previous-release"
+          aapt="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
+          [[ -x "$aapt" ]] || { echo "Android SDK aapt is missing." >&2; exit 1; }
+          previous_code="$("$aapt" dump badging "$RUNNER_TEMP/previous-release/tritonterm.apk" | sed -n "s/^package:.* versionCode='\([0-9][0-9]*\)'.*/\1/p")"
+          [[ "$previous_code" =~ ^[0-9]+$ ]] && (( version_code > previous_code )) || {
+            echo "Release version code $version_code must exceed the previous release code ${previous_code:-unknown}." >&2
+            exit 1
+          }
           echo "TRITONTERM_ANDROID_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
 
       - name: Build the signed APK
