@@ -1,4 +1,4 @@
-<h1 align="left"><img src="assets/branding/triton-trident.png" height="70" alt="TritonTerm trident" align="absmiddle" /> TritonTerm</h1>
+<h1 align="left"><img src="assets/branding/tritonterm-android-icon.png" height="70" alt="TritonTerm icon" align="absmiddle" /> TritonTerm</h1>
 
 Batteries-included terminal for Android.
 
