@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0]
+
 ### Added
 
 - Check for and install official TritonTerm updates from **Menu → Updates**.
@@ -27,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Testing build notifications show **TritonTerm Testing**.
 - elio copies file names and paths to the Android clipboard over OSC 52.
 - Ctrl+V and the long-press Paste action can paste copied items in elio.
+- Terminal rendering and text selection include fixes from Termux 0.118.3.
+- Runtime diagnostics show clearer logs and avoid duplicate exit reports.
 - The config editor keeps more context below the caret as the keyboard opens.
 
 ## [1.1.0]
