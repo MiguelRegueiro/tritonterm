@@ -507,7 +507,7 @@ internal fun TerminalScreen() {
         val terminalInteractive = setupReady && currentSession != null
         val topActionModifier = Modifier.defaultMinSize(minWidth = 48.dp)
         val topActionPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-        Row(
+        if (setupReady) Row(
             Modifier
                 .fillMaxWidth()
                 .height(32.dp)
@@ -879,6 +879,9 @@ internal fun TerminalScreen() {
                             modifier = Modifier.fillMaxWidth(),
                             color = Color(0xFF888888), fontSize = 12.sp, textAlign = TextAlign.Center
                         )
+                    }
+                    TextButton(onClick = openDiagnostics, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text("Logs")
                     }
                 }
             }
