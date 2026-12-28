@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -330,8 +330,6 @@ private fun KeyRow(
             val longNavigationLabel = key.label == "Home" || key.label == "End" || key.label == "PgUp" || key.label == "PgDn"
             val labelSize = when {
                 key.kind == KeyKind.Tab -> 18.sp
-                key.kind == KeyKind.Shift -> 22.sp
-                key.kind == KeyKind.Backspace -> 21.sp
                 directionalArrow -> 17.sp
                 longNavigationLabel -> 14.sp
                 smallSymbol -> if (height >= 48.dp) 22.sp else 18.sp
@@ -392,7 +390,15 @@ private fun KeyRow(
                         utilityKey -> MaterialTheme.colorScheme.onSecondaryContainer
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
-                    if (key.kind == KeyKind.Enter) {
+                    if (key.kind == KeyKind.Shift || key.kind == KeyKind.Backspace) {
+                        val icon = if (key.kind == KeyKind.Shift) KeyboardIcons.Shift else KeyboardIcons.Backspace
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = icon.name,
+                            modifier = Modifier.size(minOf(24.dp, height - 4.dp)),
+                            tint = labelColor
+                        )
+                    } else if (key.kind == KeyKind.Enter) {
                         Canvas(Modifier.size(width = 28.dp, height = 26.dp)) {
                             val scale = size.minDimension / 24f
                             val stroke = 1.5f * scale
@@ -428,7 +434,6 @@ private fun KeyRow(
                     } else {
                         Text(
                             label,
-                            modifier = if (key.kind == KeyKind.Shift) Modifier.graphicsLayer(scaleX = 1.35f) else Modifier,
                             fontSize = labelSize,
                             fontWeight = if (directionalArrow) FontWeight.SemiBold else FontWeight.Medium,
                             color = labelColor,
