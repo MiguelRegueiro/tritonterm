@@ -134,7 +134,7 @@ import java.nio.charset.StandardCharsets
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun TerminalScreen() {
+internal fun TerminalScreen(notificationsPending: Boolean) {
     val context = LocalContext.current
     val terminalController = remember(context) { TerminalSessionHost.controller(context) }
     val installState by ArchLinuxArmInstaller.state.collectAsState()
@@ -143,6 +143,20 @@ internal fun TerminalScreen() {
     }
     val rootfsReadyAtStartup = remember(terminalController) {
         terminalController.isReady(context)
+    }
+    if (!notificationsPending && !rootfsReadyAtStartup && !reusableArchRootfs &&
+        !installState.running && !installState.ready && TerminalBackendFactory.supportsArch()
+    ) {
+        val preferences = remember(context) { context.getSharedPreferences("setup", Context.MODE_PRIVATE) }
+        var offerStorage by rememberSaveable {
+            mutableStateOf(!preferences.getBoolean("storageOffered", false) && !ArchSharedFolders.hasPermission(context))
+        }
+        if (offerStorage) {
+            AndroidFoldersDialog(duringSetup = true) {
+                preferences.edit().putBoolean("storageOffered", true).apply()
+                offerStorage = false
+            }
+        }
     }
     var setupReady by remember(terminalController) { mutableStateOf(rootfsReadyAtStartup) }
     var shellStarting by remember(terminalController) { mutableStateOf(false) }
@@ -273,6 +287,7 @@ internal fun TerminalScreen() {
         setupProgress.stepCompleted,
         setupProgress.activitySequence
     ) {
+        setupWarning = null
         if (!installState.running || setupReady || setupError != null ||
             setupProgress.stage !in setOf(
                 TerminalSetupStage.INSTALLING,
@@ -281,7 +296,6 @@ internal fun TerminalScreen() {
                 TerminalSetupStage.INITIALIZING
             )
         ) return@LaunchedEffect
-        setupWarning = null
         delay(90_000)
         if (installState.running && !setupReady && setupError == null) {
             setupWarning = "No new command output for 90 seconds. The package or build command is still running and has not been stopped; open Logs to inspect its last output."
@@ -800,25 +814,21 @@ internal fun TerminalScreen() {
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Image(
-                                painter = painterResource(R.drawable.triton_trident),
-                                contentDescription = null,
-                                modifier = Modifier.width(22.dp).height(40.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(
+                            painter = painterResource(R.drawable.triton_trident),
+                            contentDescription = null,
+                            modifier = Modifier.width(22.dp).height(40.dp)
+                        )
+                        Text("TritonTerm", modifier = Modifier.weight(1f), color = Color(0xFFF1F1F1),
+                            fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                        Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF292929)) {
+                            Text(
+                                ArchRootfsRelease.pinnedVersion(),
+                                color = Color(0xFFDEA016),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("TritonTerm", color = Color(0xFFF1F1F1), fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Arch Linux ARM", color = Color(0xFFAAAAAA), fontSize = 13.sp)
-                            }
-                            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF292929)) {
-                                Text(
-                                    ArchRootfsRelease.pinnedVersion(),
-                                    color = Color(0xFFDEA016),
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
                         }
                     }
 
@@ -862,9 +872,6 @@ internal fun TerminalScreen() {
                         setupError?.let {
                             Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp)
                         }
-                        setupWarning?.let {
-                            Text(it, color = Color(0xFFFFCC80), fontSize = 12.sp)
-                        }
                         if (!ArchRootfsRelease.isConfigured()) {
                             Text("This build is not pinned to a signed Linux image release.", color = Color(0xFFFFCC80), fontSize = 12.sp)
                         }
@@ -874,14 +881,14 @@ internal fun TerminalScreen() {
                             onClick = { ArchLinuxArmInstaller.start(context) },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text(
-                            "The verified archive is removed automatically after setup completes.",
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFF888888), fontSize = 12.sp, textAlign = TextAlign.Center
-                        )
                     }
-                    TextButton(onClick = openDiagnostics, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("Logs")
+                    setupWarning?.let {
+                        Text(it, color = Color(0xFFFFCC80), fontSize = 12.sp)
+                    }
+                    if (setupError != null || setupWarning != null) {
+                        TextButton(onClick = openDiagnostics, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Logs")
+                        }
                     }
                 }
             }
@@ -1189,13 +1196,13 @@ private fun SetupPhaseRow(
     val accent = Color(0xFFDEA016)
     val foreground = when (state) {
         SetupPhaseState.COMPLETE, SetupPhaseState.ACTIVE -> Color(0xFFF0F0F0)
-        SetupPhaseState.PENDING -> Color(0xFF777777)
+        SetupPhaseState.PENDING -> Color(0xFFA8A8A8)
         SetupPhaseState.FAILED -> Color(0xFFFF8A80)
     }
     val secondary = when (state) {
         SetupPhaseState.COMPLETE -> Color(0xFF9B9B9B)
         SetupPhaseState.ACTIVE -> Color(0xFFC7C7C7)
-        SetupPhaseState.PENDING -> Color(0xFF666666)
+        SetupPhaseState.PENDING -> Color(0xFF929292)
         SetupPhaseState.FAILED -> Color(0xFFFF8A80)
     }
     Surface(
@@ -1235,7 +1242,7 @@ private fun SetupPhaseRow(
                                 SetupPhaseState.COMPLETE -> Color(0xFF8FD0A0)
                                 SetupPhaseState.ACTIVE -> accent
                                 SetupPhaseState.FAILED -> Color(0xFFFF8A80)
-                                SetupPhaseState.PENDING -> Color(0xFF777777)
+                                SetupPhaseState.PENDING -> Color(0xFFA8A8A8)
                             },
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1245,9 +1252,6 @@ private fun SetupPhaseRow(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(title, color = foreground, fontSize = 14.sp, fontWeight = if (state == SetupPhaseState.ACTIVE) FontWeight.SemiBold else FontWeight.Medium)
                     Text(detail, color = secondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                if (state == SetupPhaseState.ACTIVE) {
-                    Text("ACTIVE", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
             if (state == SetupPhaseState.ACTIVE && progress != null) {
@@ -1401,19 +1405,20 @@ private fun TerminalConfigScreen(
 }
 
 @Composable
-private fun AndroidFoldersDialog(onDismiss: () -> Unit) {
+private fun AndroidFoldersDialog(duringSetup: Boolean = false, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val hasPermission = ArchSharedFolders.hasPermission(context)
     val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) Toast.makeText(context, "Open a new Arch session to link Android folders.", Toast.LENGTH_LONG).show()
+        if (granted && !duringSetup) Toast.makeText(context, "Open a new Arch session to link Android folders.", Toast.LENGTH_LONG).show()
         onDismiss()
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Android folders") },
+        title = { Text(if (duringSetup) "Access Android files" else "Android folders") },
         text = {
             Text(
-                if (hasPermission) "Open a new Arch session to access Android storage in ~/Shared."
+                if (duringSetup) "Access your phone’s files and folders from TritonTerm and elio in ~/Shared. Programs you run in TritonTerm can read and modify these files."
+                else if (hasPermission) "Open a new Arch session to access Android storage in ~/Shared."
                 else "Allow shared storage access to use Android folders from Arch. Programs you run in Arch can read and write shared files. Open a new Arch session after granting access."
             )
         },
@@ -1434,10 +1439,10 @@ private fun AndroidFoldersDialog(onDismiss: () -> Unit) {
                     }
                     else -> legacyPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 }
-            }) { Text(if (hasPermission) "Done" else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Open settings" else "Continue") }
+            }) { Text(if (hasPermission) "Done" else if (duringSetup) "Allow access" else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Open settings" else "Continue") }
         },
         dismissButton = if (hasPermission) null else {
-            { TextButton(onClick = onDismiss) { Text("Cancel") } }
+            { TextButton(onClick = onDismiss) { Text(if (duringSetup) "Skip" else "Cancel") } }
         }
     )
 }

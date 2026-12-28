@@ -27,9 +27,9 @@ private val TritonPalette = darkColorScheme(
 )
 
 @Composable
-internal fun TritonTermApp() {
+internal fun TritonTermApp(notificationsPending: Boolean) {
     MaterialTheme(colorScheme = TritonPalette) {
-        TerminalScreen()
+        TerminalScreen(notificationsPending)
     }
 }
 
